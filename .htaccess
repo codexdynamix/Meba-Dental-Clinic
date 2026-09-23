@@ -1,0 +1,19 @@
+Options -Indexes
+DirectoryIndex index.html
+AddDefaultCharset UTF-8
+ServerSignature Off
+
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+<Files "send-appointment.php">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-store, no-cache, must-revalidate"
+  </IfModule>
+</Files>
+
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>

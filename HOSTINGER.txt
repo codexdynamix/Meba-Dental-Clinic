@@ -1,0 +1,8 @@
+MEBA Dental Clinic — Hostinger upload
+
+1. Upload this zip in Hostinger File Manager.
+2. Extract every file directly into public_html (not inside another folder).
+3. Make sure PHP 8+ is enabled. The appointment form sends email through FormSubmit.
+4. Open your domain; index.html is the homepage.
+
+The site is static for fast loading. The only server-side file is send-appointment.php.
