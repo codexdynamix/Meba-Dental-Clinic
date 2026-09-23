@@ -1,4 +1,4 @@
-name: Deploy to Hostinger
+name: Deploy Meba Dental Clinic to Hostinger
 
 on:
   push:
@@ -10,9 +10,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Deploy files to Hostinger
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy website to Hostinger
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
           server: ${{ secrets.HOSTINGER_HOST }}
           username: ${{ secrets.HOSTINGER_USERNAME }}
           password: ${{ secrets.HOSTINGER_PASSWORD }}
+          server-dir: public_html/
