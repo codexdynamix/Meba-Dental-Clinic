@@ -3,4 +3,4 @@
 
 .hero-visual{min-width:0}.hero-portrait{width:100%;min-width:0;max-width:640px;min-height:0!important;aspect-ratio:1030/1280;justify-self:center}.hero-photo{object-fit:contain!important;object-position:center!important}@media (min-width:901px) and (min-resolution:2dppx){.hero-portrait{max-width:515px}}
 
-@media (min-width:1100px){.hero-float-card{bottom:152px!important}.hero-photo-caption{bottom:276px!important}}@media (min-width:901px) and (max-width:1099px){.hero-photo-caption{bottom:158px!important}}@media (max-width:900px){.hero-float-card{bottom:40px!important}.hero-photo-caption{bottom:140px!important}}@media (max-width:600px){.hero-float-card{bottom:38px!important}.hero-photo-caption{bottom:148px!important}}
+@media (min-width:1100px){.hero-float-card{bottom:192px!important}.hero-photo-caption{bottom:316px!important}}@media (min-width:901px) and (max-width:1099px){.hero-photo-caption{bottom:198px!important}}@media (max-width:900px){.hero-float-card{bottom:80px!important}.hero-photo-caption{bottom:180px!important}}@media (max-width:600px){.hero-float-card{bottom:78px!important}.hero-photo-caption{bottom:188px!important}}
