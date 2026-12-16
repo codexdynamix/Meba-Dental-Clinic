@@ -47,8 +47,8 @@ if ($action === 'setup') {
     if ($name === '' || strlen($name) > 160 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 180) {
         json_response(400, ['ok' => false, 'error' => 'Enter a staff name and valid work email.']);
     }
-    if (strlen($password) < 12 || strlen($password) > 200) {
-        json_response(400, ['ok' => false, 'error' => 'Choose a password with at least 12 characters.']);
+    if (strlen($password) < 8 || strlen($password) > 200) {
+        json_response(400, ['ok' => false, 'error' => 'Choose a password with at least 8 characters.']);
     }
 
     try {

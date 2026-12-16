@@ -4,7 +4,7 @@
 
 The admin page and its JavaScript/CSS assets require a server-side staff session. Configure the existing database connection in the private `api/config.local.php` file or environment variables. Do not put credentials in this repository. The Node preview server intentionally returns `503` for staff pages and private data APIs; use the authenticated PHP routes on the Hostinger deployment for backoffice access.
 
-Before opening `/admin` for the first time, set a unique, high-entropy `staff_setup_token` in the private config. The first owner uses that token once to create the initial Practice owner account. Remove/rotate the setup token after setup. The owner can create further staff accounts in **Team & access**; each account gets a separate username and password. Passwords are stored as password hashes.
+Before opening `/admin` for the first time, set a unique, high-entropy `staff_setup_token` in the private config. The first owner uses that token once to create the initial Practice owner account. Remove/rotate the setup token after setup. The owner can create further staff accounts in **Team & access**; each account gets a separate username and password. Passwords must be at least 8 characters and are stored as password hashes.
 
 Staff sessions use an HttpOnly, SameSite cookie, CSRF tokens for state-changing API calls, and a 30-minute idle timeout. Existing server-backed accounting, enquiry, document, and staff endpoints require a session and use the authenticated role rather than a role supplied by the browser.
 

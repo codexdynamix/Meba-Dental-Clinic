@@ -4089,7 +4089,7 @@ function openModal(mode, recordId = '') {
     formFields.innerHTML = field('name', 'Full name', 'text', { full: true }) +
       field('email', 'Work email', 'email') +
       field('username', 'Username', 'text', { autocomplete: 'username', minlength: 3, maxlength: 80 }) +
-      field('password', 'Temporary password (12+ characters)', 'password', { autocomplete: 'new-password', minlength: 12, maxlength: 200 }) +
+      field('password', 'Temporary password (8+ characters)', 'password', { autocomplete: 'new-password', minlength: 8, maxlength: 200 }) +
       field('role', 'Role', 'select', { options: ['Dentist', 'Dental hygienist', 'Front desk', 'Practice owner'].map((value) => ({ value, label: value })) });
   } else if (mode === 'treatment-plan' || mode === 'edit-treatment-plan') {
     const plan = mode === 'edit-treatment-plan'
