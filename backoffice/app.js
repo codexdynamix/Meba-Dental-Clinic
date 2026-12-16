@@ -311,24 +311,32 @@ let docLogSearch = '';
 let activeDocPreview = null;
 
 async function apiFetch(path, options) {
-  const res = await fetch(path, options);
+  const request = { ...(options || {}) };
+  const method = String(request.method || 'GET').toUpperCase();
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrf) {
+    const headers = new Headers(request.headers || {});
+    headers.set('X-CSRF-Token', csrf);
+    request.headers = headers;
+  }
+  const res = await fetch(path, request);
   if (res.status !== 404) return res;
   const [pathname, query] = path.split('?');
   if (pathname === '/api/accounting') {
-    return fetch('/api/accounting.php', options);
+    return fetch('/api/accounting.php', request);
   }
   if (pathname === '/api/documents') {
-    return fetch(`/api/documents.php${query ? `?${query}` : ''}`, options);
+    return fetch(`/api/documents.php${query ? `?${query}` : ''}`, request);
   }
   if (pathname === '/api/send-document') {
-    return fetch('/api/send-document.php', options);
+    return fetch('/api/send-document.php', request);
   }
   if (pathname === '/api/enquiries') {
-    return fetch(`/api/enquiries.php${query ? `?${query}` : ''}`, options);
+    return fetch(`/api/enquiries.php${query ? `?${query}` : ''}`, request);
   }
   if (pathname.startsWith('/api/enquiries/')) {
     const id = pathname.slice('/api/enquiries/'.length);
-    return fetch(`/api/enquiries.php?id=${encodeURIComponent(id)}`, options);
+    return fetch(`/api/enquiries.php?id=${encodeURIComponent(id)}`, request);
   }
   return res;
 }
@@ -481,6 +489,7 @@ function saveData(syncScope = '') {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     if (syncScope) void syncAccountingToServer(syncScope);
+    queueWhatsAppAppointmentSync();
     return true;
   } catch (error) {
     console.error('Unable to save clinic data in this browser.', error);
@@ -1818,7 +1827,7 @@ function teamPage() {
     'Front desk': 'Appointments, billing, operational expenses & goal payments'
   };
   const currentOp = activeOperator();
-  const rows = data.staff.map((member) => `<tr><td><span class="table-primary">${safe(member.name)}</span><div class="table-sub">${safe(member.email)}</div></td><td>${safe(member.role)}</td><td>${safe(permissions[member.role] || 'Custom role')}</td><td>${member.id === currentOp.id ? statusBadge('Active') : `<button type="button" class="button button-small" data-switch-operator="${safe(member.id)}">Use account</button>`}</td></tr>`).join('');
+  const rows = data.staff.map((member) => `<tr><td><span class="table-primary">${safe(member.name)}</span><div class="table-sub">${safe(member.username)} · ${safe(member.email)}</div></td><td>${safe(member.role)}</td><td>${safe(permissions[member.role] || 'Custom role')}</td><td>${member.active ? statusBadge(member.id === currentOp.id ? 'Signed in' : 'Active') : statusBadge('Disabled')}</td></tr>`).join('');
   const teamTabs = `<div class="chart-tabs team-tabs" role="tablist" aria-label="Team and access views">
     <button role="tab" class="chart-tab ${teamView === 'directory' ? 'active' : ''}" aria-selected="${teamView === 'directory'}" data-team-view="directory">Team directory</button>
     <button role="tab" class="chart-tab ${teamView === 'roles' ? 'active' : ''}" aria-selected="${teamView === 'roles'}" data-team-view="roles">Role overview</button>
@@ -1826,9 +1835,10 @@ function teamPage() {
   const teamContent = teamView === 'directory'
     ? `<div class="table-wrap"><table><thead><tr><th>TEAM MEMBER</th><th>ROLE</th><th>ACCESS BOUNDARIES</th><th>ACTIVE OPERATOR</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : `<section class="panel access-panel"><div class="panel-header"><div><h2>Role overview</h2><p>Enforced access levels for Accounting &amp; clinic workflows</p></div></div><div class="role-grid"><article><strong>Practice owner</strong><span>Full financial controls: expenses, category budgets, starting balances, tax/commission rates, and goal deletions.</span></article><article><strong>Front desk</strong><span>Scheduling, patient billing, operational expenses, recurring bills, and goal contributions.</span></article><article><strong>Clinical providers</strong><span>Appointments and assigned patient chart documentation (read-only view of Accounting).</span></article></div></section>`;
-  return `${pageHeading('PRACTICE ADMINISTRATION', 'Team & access', 'Staff directory, active operator switcher, and enforced accounting permissions.', '<button class="button button-primary" data-action="invite-staff">＋ Add team member</button>')}
+  const addButton = currentOp.role === 'Practice owner' ? '<button class="button button-primary" data-action="invite-staff">＋ Add staff account</button>' : '';
+  return `${pageHeading('PRACTICE ADMINISTRATION', 'Team & access', 'Staff accounts and server-enforced role permissions.', addButton)}
     ${teamTabs}${teamContent}
-    <p class="demo-warning">Switch the active operator above (or in the topbar account menu) to attribute entries and enforce role permissions.</p>`;
+    <p class="demo-warning">Staff sign in with individual accounts. Role permissions are checked by the server for protected clinic data.</p>`;
 }
 
 function buildReportBuckets(period, endDate) {
@@ -2064,6 +2074,7 @@ function normalizeAccountingGoalEntries(list) {
 }
 
 function activeOperator() {
+  if (window.MEBA_STAFF_USER) return window.MEBA_STAFF_USER;
   const staffList = Array.isArray(data?.staff) && data.staff.length ? data.staff : seedStaff;
   return staffList.find((member) => member.id === data?.accountingOperatorId) || staffList[0];
 }
@@ -2078,6 +2089,60 @@ function isPracticeOwner() {
 
 function isCashMethod(method) {
   return String(method || '').trim().toLowerCase() === 'cash';
+}
+
+async function syncStaffFromServer() {
+  try {
+    const res = await apiFetch('/api/staff');
+    const payload = await res.json();
+    if (!res.ok || !payload.ok || !Array.isArray(payload.staff)) {
+      throw new Error(payload.error || 'Could not load staff accounts.');
+    }
+    data.staff = payload.staff;
+    render();
+  } catch (error) {
+    console.error('Unable to load staff accounts.', error);
+    showToast(error.message || 'Could not load staff accounts.');
+  }
+}
+
+let whatsappAppointmentSyncTimer = 0;
+function queueWhatsAppAppointmentSync() {
+  if (!Array.isArray(data?.appointments)) return;
+  window.clearTimeout(whatsappAppointmentSyncTimer);
+  whatsappAppointmentSyncTimer = window.setTimeout(() => {
+    void syncWhatsAppAppointments();
+  }, 1000);
+}
+
+async function syncWhatsAppAppointments() {
+  const appointments = (data.appointments || []).map((appointment) => {
+    const patient = patientById(appointment.patientId);
+    return {
+      id: appointment.id,
+      date: appointment.date,
+      time: appointment.time,
+      phone: patient?.phone || '',
+      status: appointment.status,
+      consentEventId: appointment.reminderConsentEventId || ''
+    };
+  });
+  try {
+    for (let start = 0; start < appointments.length; start += 200) {
+      const res = await apiFetch('/api/whatsapp-appointments', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ appointments: appointments.slice(start, start + 200) })
+      });
+      const payload = await res.json();
+      if (!res.ok || !payload.ok) {
+        throw new Error(payload.error || 'Could not sync appointment reminders.');
+      }
+    }
+  } catch (error) {
+    console.error('Unable to sync WhatsApp reminder appointments.', error);
+    showToast(error.message || 'Appointment reminders could not be synchronized.');
+  }
 }
 
 async function syncAccountingFromServer() {
@@ -3401,23 +3466,12 @@ function updateAccountSummary() {
   const name = document.querySelector('[data-account-name]');
   const email = document.querySelector('[data-account-email]');
   const roleEl = document.querySelector('[data-account-role]');
-  const selectEl = document.getElementById('operator-select');
-  if (name) name.textContent = operator.id === 's1' ? profile.name : operator.name;
-  if (email) email.textContent = operator.id === 's1' ? profile.email : operator.email;
+  if (name) name.textContent = operator.name;
+  if (email) email.textContent = operator.email;
   if (roleEl) roleEl.textContent = operator.role;
-  if (selectEl && Array.isArray(data?.staff)) {
-    selectEl.innerHTML = data.staff.map((m) => `<option value="${safe(m.id)}" ${m.id === operator.id ? 'selected' : ''}>${safe(m.name)} (${safe(m.role)})</option>`).join('');
-  }
   document.querySelectorAll('[data-account-avatar]').forEach((avatar) => {
     avatar.replaceChildren();
-    if (operator.id === 's1' && profile.photo) {
-      const image = new Image();
-      image.alt = '';
-      image.src = profile.photo;
-      avatar.append(image);
-    } else {
-      avatar.textContent = profileInitials(operator.id === 's1' ? profile.name : operator.name);
-    }
+    avatar.textContent = profileInitials(operator.name);
   });
 }
 
@@ -3654,7 +3708,7 @@ function field(name, label, type, options = {}) {
   } else if (type === 'textarea') {
     input = `<textarea id="field-${name}" name="${name}" rows="${options.rows || 3}"${required} ${options.placeholder ? `placeholder="${safe(options.placeholder)}"` : ''}>${safe(options.value || '')}</textarea>`;
   } else {
-    input = `<input id="field-${name}" name="${name}" type="${type}"${required}${options.min ? ` min="${options.min}"` : ''}${options.max ? ` max="${options.max}"` : ''}${options.step ? ` step="${options.step}"` : ''}${options.multiple ? ' multiple' : ''}${options.accept ? ` accept="${safe(options.accept)}"` : ''}${options.value !== undefined ? ` value="${safe(options.value)}"` : ''} ${options.placeholder ? `placeholder="${safe(options.placeholder)}"` : ''}>`;
+    input = `<input id="field-${name}" name="${name}" type="${type}"${required}${options.min ? ` min="${options.min}"` : ''}${options.max ? ` max="${options.max}"` : ''}${options.minlength ? ` minlength="${options.minlength}"` : ''}${options.maxlength ? ` maxlength="${options.maxlength}"` : ''}${options.autocomplete ? ` autocomplete="${safe(options.autocomplete)}"` : ''}${options.step ? ` step="${options.step}"` : ''}${options.multiple ? ' multiple' : ''}${options.accept ? ` accept="${safe(options.accept)}"` : ''}${options.value !== undefined ? ` value="${safe(options.value)}"` : ''} ${options.placeholder ? `placeholder="${safe(options.placeholder)}"` : ''}>`;
   }
   return `<div class="field${full}"${options.hidden ? ' hidden' : ''}><label for="field-${name}">${label}</label>${input}</div>`;
 }
@@ -3684,6 +3738,7 @@ function appointmentFields(appointment = {}, options = {}) {
     field('address', 'Home visit address', 'text', { full: true, value: appointment.address || '', placeholder: 'Enter the visit address', hidden: visitType !== 'Home visit', required: visitType === 'Home visit' }) +
     field('accessNotes', 'Entry / parking instructions', 'textarea', { full: true, value: appointment.accessNotes || '', placeholder: 'Optional access or parking details', hidden: visitType !== 'Home visit', required: false }) +
     (options.editing ? field('scheduleReason', 'Reason for date/time change', 'select', { full: true, hidden: true, required: false, options: scheduleReasonOptions() }) : '') +
+    '<div class="field full"><label for="field-whatsappConsent"><input id="field-whatsappConsent" name="whatsappConsent" type="checkbox" value="1"> I confirm the patient agreed to receive WhatsApp appointment reminders. They can reply STOP at any time.</label><p class="field-help">Only appointment date and time are sent; no procedure or clinical details are included.</p></div>' +
     '<p class="field-help full">Home visits reserve a fixed 30-minute travel buffer before and after the appointment for the same provider. No map or route calculation is used.</p>';
 }
 
@@ -4029,10 +4084,12 @@ function openModal(mode, recordId = '') {
       '<p class="field-help full">Record clinician-entered prescription instructions for the patient chart.</p>';
   } else if (mode === 'staff') {
     document.getElementById('modal-eyebrow').textContent = 'TEAM & ACCESS';
-    document.getElementById('modal-title').textContent = 'Add a team member';
-    document.getElementById('form-submit').innerHTML = 'Save team member';
+    document.getElementById('modal-title').textContent = 'Create a staff account';
+    document.getElementById('form-submit').innerHTML = 'Create account';
     formFields.innerHTML = field('name', 'Full name', 'text', { full: true }) +
       field('email', 'Work email', 'email') +
+      field('username', 'Username', 'text', { autocomplete: 'username', minlength: 3, maxlength: 80 }) +
+      field('password', 'Temporary password (12+ characters)', 'password', { autocomplete: 'new-password', minlength: 12, maxlength: 200 }) +
       field('role', 'Role', 'select', { options: ['Dentist', 'Dental hygienist', 'Front desk', 'Practice owner'].map((value) => ({ value, label: value })) });
   } else if (mode === 'treatment-plan' || mode === 'edit-treatment-plan') {
     const plan = mode === 'edit-treatment-plan'
@@ -5262,17 +5319,6 @@ document.addEventListener('click', (event) => {
     openModal('delete-goal', goalDelete.dataset.accountingGoalDelete);
     return;
   }
-  const switchOperator = event.target.closest('[data-switch-operator]');
-  if (switchOperator) {
-    const member = (data.staff || []).find((m) => m.id === switchOperator.dataset.switchOperator);
-    if (member) {
-      data.accountingOperatorId = member.id;
-      saveData();
-      render();
-      showToast(`Active operator: ${member.name} (${member.role}).`);
-    }
-    return;
-  }
   const inventoryTab = event.target.closest('[data-inventory-view]');
   if (inventoryTab) {
     inventoryView = inventoryTab.dataset.inventoryView;
@@ -5504,7 +5550,7 @@ document.addEventListener('click', (event) => {
     if (action.dataset.action === 'sign-out') {
       setAccountDropdownOpen(false);
       setSidebarOpen(false);
-      setSignedOutState(true);
+      void signOutStaff();
       return;
     }
     if (action.dataset.action === 'add-supply') openModal('supply');
@@ -5768,16 +5814,6 @@ document.addEventListener('change', (event) => {
   if (event.target.id === 'report-period' || event.target.id === 'report-end-date') render();
   if (['billing-status-filter', 'billing-date-from', 'billing-date-to', 'billing-sort'].includes(event.target.id)) render();
   if (['accounting-month-filter', 'accounting-category-filter', 'accounting-status-filter', 'accounting-ledger-type'].includes(event.target.id)) render();
-  if (event.target.id === 'operator-select') {
-    const member = (data.staff || []).find((m) => m.id === event.target.value);
-    if (member) {
-      data.accountingOperatorId = member.id;
-      saveData();
-      setAccountDropdownOpen(false);
-      render();
-      showToast(`Active operator: ${member.name} (${member.role}).`);
-    }
-  }
   if (event.target.id === 'tooth-status') {
     const saveButton = document.querySelector('[data-action="save-tooth-status"]');
     if (saveButton) saveButton.disabled = !activeTooth;
@@ -5977,11 +6013,27 @@ document.getElementById('entry-form').addEventListener('submit', async (event) =
     });
     previewSignedRxAfterSave = signedPayload;
   } else if (modalMode === 'staff') {
-    data.staff.unshift({
-      id: `s${Date.now()}`, name: values.name.trim(), email: values.email.trim(),
-      role: values.role, status: 'Pending'
-    });
-    activePage = 'team';
+    try {
+      const res = await apiFetch('/api/staff', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: values.name.trim(),
+          email: values.email.trim(),
+          username: values.username.trim(),
+          password: values.password,
+          role: values.role
+        })
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok || !payload?.ok || !payload.staff) {
+        return showFormError(payload?.error || 'The staff account could not be created.');
+      }
+      data.staff.push(payload.staff);
+      activePage = 'team';
+    } catch {
+      return showFormError('The staff account could not be created. Check your connection and try again.');
+    }
   } else if (modalMode === 'treatment-plan' || modalMode === 'edit-treatment-plan') {
     if (!patientById(values.patientId)) return showFormError('Choose a patient for this proposed treatment plan.');
     const priceValue = Number(values.price);
@@ -6416,6 +6468,24 @@ document.getElementById('entry-form').addEventListener('submit', async (event) =
     if (appointmentHasConflict(candidate, editingAppointmentId)) {
       return showFormError('This provider has another appointment too close to that time. Home visits need a 30-minute travel buffer.');
     }
+    let reminderConsentEventId = '';
+    if (values.whatsappConsent === '1') {
+      const patient = patientById(values.patientId);
+      try {
+        const consentResponse = await apiFetch('/api/whatsapp-consent', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ phone: patient?.phone || '' })
+        });
+        const consentPayload = await consentResponse.json().catch(() => null);
+        if (!consentResponse.ok || !consentPayload?.ok || !consentPayload.consentEventId) {
+          return showFormError(consentPayload?.error || 'Consent could not be recorded. Uncheck the consent option to save without reminders.');
+        }
+        reminderConsentEventId = consentPayload.consentEventId;
+      } catch {
+        return showFormError('Consent could not be recorded. Check your connection, or uncheck the consent option to save without reminders.');
+      }
+    }
     if (editingAppointmentId) {
       const appointment = data.appointments.find((item) => item.id === editingAppointmentId);
       if (!appointment) return showFormError('This appointment could not be found.');
@@ -6436,6 +6506,7 @@ document.getElementById('entry-form').addEventListener('submit', async (event) =
         visitType: values.visitType, address: values.visitType === 'Home visit' ? values.address.trim() : '',
         accessNotes: values.visitType === 'Home visit' ? values.accessNotes.trim() : ''
       });
+      if (reminderConsentEventId) appointment.reminderConsentEventId = reminderConsentEventId;
       if (['Cancelled', 'No-show'].includes(appointment.status) || (appointment.status === 'Postponed' && scheduleChanged)) {
         appointment.status = 'Confirmed';
       }
@@ -6444,7 +6515,8 @@ document.getElementById('entry-form').addEventListener('submit', async (event) =
         id: `a${Date.now()}`, patientId: values.patientId, date: values.date, time: values.time,
         procedure: values.procedure.trim(), provider: values.provider, status: 'Confirmed', duration,
         visitType: values.visitType, address: values.visitType === 'Home visit' ? values.address.trim() : '',
-        accessNotes: values.visitType === 'Home visit' ? values.accessNotes.trim() : '', history: []
+        accessNotes: values.visitType === 'Home visit' ? values.accessNotes.trim() : '', history: [],
+        reminderConsentEventId
       };
       data.appointments.push(createdAppointment);
       if (pendingEnquiryBooking) {
@@ -6725,6 +6797,9 @@ document.getElementById('entry-form').addEventListener('submit', async (event) =
                 : modalMode === 'sign-prescription'
                   ? 'documents'
                   : '';
+  const shouldSyncAppointmentReminders = [
+    'appointment', 'edit-appointment', 'reschedule-appointment', 'postpone-appointment'
+  ].includes(modalMode);
   if (!saveData(syncScope)) {
     if (storedImagingFileIds.length) {
       const fileIds = new Set(storedImagingFileIds);
@@ -6740,6 +6815,10 @@ document.getElementById('entry-form').addEventListener('submit', async (event) =
       }
     }
     return;
+  }
+  if (shouldSyncAppointmentReminders) {
+    window.clearTimeout(whatsappAppointmentSyncTimer);
+    await syncWhatsAppAppointments();
   }
   const wasSignRx = modalMode === 'sign-prescription';
   modal.close();
@@ -6958,56 +7037,32 @@ function downloadCsv(filename, headers, rows) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-const SIGNED_OUT_KEY = 'meba-backoffice-signed-out';
-
-function populateSignedOutOperators() {
-  const opSelect = document.getElementById('signed-out-operator');
-  if (!opSelect || !Array.isArray(data?.staff)) return;
-  const current = activeOperator();
-  opSelect.innerHTML = data.staff
-    .map((m) => `<option value="${safe(m.id)}" ${m.id === current.id ? 'selected' : ''}>${safe(m.name)} (${safe(m.role)})</option>`)
-    .join('');
-}
-
-function setSignedOutState(signedOut) {
-  const shell = document.getElementById('app-shell');
-  const screen = document.getElementById('signed-out-screen');
-  if (signedOut) {
-    sessionStorage.setItem(SIGNED_OUT_KEY, '1');
-    populateSignedOutOperators();
-    if (shell) shell.hidden = true;
-    if (screen) screen.hidden = false;
-  } else {
-    sessionStorage.removeItem(SIGNED_OUT_KEY);
-    if (screen) screen.hidden = true;
-    if (shell) shell.hidden = false;
+async function signOutStaff() {
+  try {
+    const res = await apiFetch('/api/auth', {
+      method: 'POST',
+      body: new URLSearchParams({ action: 'logout' })
+    });
+    const payload = await res.json();
+    if (!res.ok || !payload.ok) {
+      throw new Error(payload.error || 'Could not sign out.');
+    }
+    window.location.assign('/admin');
+  } catch (error) {
+    console.error('Unable to close the staff session.', error);
+    showToast(error.message || 'Could not sign out. Please try again.');
   }
 }
-
-document.getElementById('sign-back-in-btn')?.addEventListener('click', () => {
-  const opSelect = document.getElementById('signed-out-operator');
-  if (opSelect && opSelect.value) {
-    data.accountingOperatorId = opSelect.value;
-    saveData();
-  }
-  setSignedOutState(false);
-  render();
-  showToast(`Signed in as ${activeOperator().name}.`);
-});
 
 data = loadData();
 profile = loadProfile();
 preferences = loadPreferences();
-populateSignedOutOperators();
 render();
-if (sessionStorage.getItem(SIGNED_OUT_KEY) === '1') {
-  setSignedOutState(true);
-} else {
-  setSignedOutState(false);
-}
+void syncStaffFromServer();
 void syncAccountingFromServer();
 void syncDocumentsFromServer();
 void syncEnquiriesFromServer();
+void syncWhatsAppAppointments();
 window.setInterval(() => {
   void syncEnquiriesFromServer(true);
   const currentDate = dateKey(new Date());

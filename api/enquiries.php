@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+$staff = require_staff_session($method !== 'GET');
 
 function resolve_enquiry_id(array $body): string
 {
@@ -54,7 +55,7 @@ try {
     if ($method === 'PATCH') {
         $body = read_json_body();
         $id = resolve_enquiry_id($body);
-        $actorRole = clean_line($body['actorRole'] ?? 'Practice owner');
+        $actorRole = (string)$staff['role'];
 
         if (!in_array($actorRole, ALLOWED_ROLES, true) || !in_array($actorRole, WRITE_ROLES, true)) {
             json_response(403, [
@@ -110,7 +111,7 @@ try {
     if ($method === 'DELETE') {
         $body = read_json_body();
         $id = resolve_enquiry_id($body);
-        $actorRole = clean_line($body['actorRole'] ?? ($_SERVER['HTTP_X_ACTOR_ROLE'] ?? 'Practice owner'));
+        $actorRole = (string)$staff['role'];
 
         if (!in_array($actorRole, ALLOWED_ROLES, true) || !in_array($actorRole, WRITE_ROLES, true)) {
             json_response(403, [

@@ -6,6 +6,7 @@ require_once __DIR__ . '/config.php';
 const DOCS_WORKSPACE_ID = 'meba-default';
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+$staff = require_staff_session($method !== 'GET');
 
 try {
     $pdo = get_pdo();
@@ -60,8 +61,8 @@ try {
 
     if ($method === 'POST') {
         $body = read_json_body();
-        $actorRole = clean_line($body['actorRole'] ?? '');
-        $actorName = clean_line($body['actorName'] ?? '');
+        $actorRole = (string)$staff['role'];
+        $actorName = (string)$staff['name'];
         $docType = clean_line($body['docType'] ?? '');
         $channel = clean_line($body['channel'] ?? '');
         $status = clean_line($body['status'] ?? '');

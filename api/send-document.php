@@ -9,9 +9,10 @@ if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
     json_response(405, ['ok' => false, 'error' => 'Method not allowed.']);
 }
 
+$staff = require_staff_session(true);
 $body = read_json_body();
-$actorName = clean_line($body['actorName'] ?? '');
-$actorRole = clean_line($body['actorRole'] ?? '');
+$actorName = (string)$staff['name'];
+$actorRole = (string)$staff['role'];
 $toEmail = clean_line($body['toEmail'] ?? '');
 $subject = clean_line($body['subject'] ?? 'MEBA Dental Clinic — Electronic Document');
 $textBody = trim((string)($body['textBody'] ?? ''));

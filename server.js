@@ -220,6 +220,20 @@ app.all('/send-appointment.php', async (req, res) => {
   return respondAppointment(req, res, 200, { ok: true, enquiryId: enquiry.id });
 });
 
+app.use([
+  '/api/enquiries',
+  '/api/enquiries.php',
+  '/api/accounting',
+  '/api/accounting.php',
+  '/api/documents',
+  '/api/documents.php',
+  '/api/send-document',
+  '/api/send-document.php',
+], (_req, res) => res.status(503).json({
+  ok: false,
+  error: 'The authenticated PHP backoffice is required for staff data APIs.',
+}));
+
 app.get(['/api/enquiries', '/api/enquiries.php'], (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   return res.json({ ok: true, enquiries: store.enquiries });
@@ -494,10 +508,10 @@ app.post(['/api/send-document', '/api/send-document.php'], async (req, res) => {
 app.get('/backoffice', (_req, res) => res.redirect(302, '/admin'));
 app.get('/backoffice/*', (_req, res) => res.redirect(302, '/admin'));
 app.get(['/admin', '/admin/'], (_req, res) => {
-  res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(__dirname, 'backoffice', 'index.html'));
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(503).send('The backoffice requires the authenticated PHP server.');
 });
-app.use('/admin', express.static(path.join(__dirname, 'backoffice'), { maxAge: 0 }));
+app.use('/admin', (_req, res) => res.status(503).send('The backoffice requires the authenticated PHP server.'));
 
 // Public MEBA Dental Clinic static website
 app.use('/assets', express.static(path.join(__dirname, 'assets'), { maxAge: '1h', etag: true }));

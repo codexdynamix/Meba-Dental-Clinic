@@ -133,13 +133,9 @@
       <span class="brand-name">Meba<span>.</span><small>ADMIN BACKOFFICE</small></span>
     </div>
     <h1>Signed out of Backoffice</h1>
-    <p>Your staff session has been closed on this screen. Choose an operator to sign back in, or return to the public MEBA Dental Clinic website.</p>
-    <div class="field">
-      <label for="signed-out-operator">Operator account</label>
-      <select id="signed-out-operator" class="select-control"></select>
-    </div>
+    <p>Your staff session has been closed. Sign in again to continue, or return to the public MEBA Dental Clinic website.</p>
     <div class="signed-out-actions">
-      <button type="button" class="button button-primary" id="sign-back-in-btn">Sign in to Backoffice</button>
+      <a href="/admin" class="button button-primary">Sign in to Backoffice</a>
       <a href="/" class="button">Public website</a>
     </div>
   </div>
@@ -209,10 +205,7 @@
               <span class="avatar avatar-plum" data-account-avatar aria-hidden="true">MHP</span>
               <span><strong data-account-name>Dr. Mebalarisha H. Paswet</strong><small data-account-email>meba9893@gmail.com</small><small data-account-role>Practice owner</small></span>
             </div>
-            <div class="account-operator-switcher">
-              <label for="operator-select">Active operator &amp; role</label>
-              <select id="operator-select" class="select-control" aria-label="Switch active clinic operator"></select>
-            </div>
+            <div class="account-operator-switcher" hidden></div>
             <div class="account-dropdown-actions">
               <button type="button" data-page="profile">Profile</button>
               <button type="button" data-page="settings">Settings</button>

@@ -8,7 +8,7 @@ ServerSignature Off
   Header set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 
-<FilesMatch "^(send-appointment|accounting|enquiries|documents|send-document)\.php$">
+<FilesMatch "^(send-appointment|accounting|enquiries|documents|send-document|auth)\.php$">
   <IfModule mod_headers.c>
     Header set Cache-Control "no-store, no-cache, must-revalidate"
   </IfModule>
@@ -26,10 +26,16 @@ ServerSignature Off
 
   # Backoffice aliases & static files
   RewriteRule ^backoffice/?$ /admin [R=302,L]
-  RewriteRule ^admin/?$ backoffice/index.html [L]
-  RewriteRule ^admin/(.+)$ backoffice/$1 [L]
+  RewriteRule ^backoffice/(.+)$ admin-asset.php?asset=$1 [L,QSA]
+  RewriteRule ^admin/?$ admin.php [L]
+  RewriteRule ^admin/(.+)$ admin-asset.php?asset=$1 [L,QSA]
 
   # Clean API routes -> PHP 8+ & MySQL handlers
+  RewriteRule ^api/auth/?$ api/auth.php [L,QSA]
+  RewriteRule ^api/staff/?$ api/staff.php [L,QSA]
+  RewriteRule ^api/whatsapp-appointments/?$ api/whatsapp-appointments.php [L,QSA]
+  RewriteRule ^api/whatsapp-consent/?$ api/whatsapp-consent.php [L,QSA]
+  RewriteRule ^api/whatsapp-webhook/?$ api/whatsapp-webhook.php [L,QSA]
   RewriteRule ^api/accounting/?$ api/accounting.php [L,QSA]
   RewriteRule ^api/enquiries/?$ api/enquiries.php [L,QSA]
   RewriteRule ^api/enquiries/([^/]+)/?$ api/enquiries.php?id=$1 [L,QSA]
