@@ -266,6 +266,7 @@ let profile = { ...DEFAULT_PROFILE };
 let preferences = { ...DEFAULT_PREFERENCES };
 let profilePhotoDraft = null;
 let activePage = 'overview';
+let profileTab = 'personal';
 let appointmentDate = dateKey(today);
 let searchQuery = '';
 let prescriptionSearch = '';
@@ -3274,8 +3275,13 @@ function profilePage() {
     : safe(profileInitials(profile.name));
   const settings = stampSettings();
   const savedSig = providerSignature(PRIMARY_PROVIDER);
-  return `${pageHeading('ACCOUNT', 'Profile', 'Update the practice owner’s contact details, digital signature, and clinic stamp.', '<button class="button button-primary" type="submit" form="profile-form">Save changes</button>')}
-    <div class="account-page-grid">
+  return `${pageHeading('ACCOUNT', 'Profile', 'Update the practice owner’s contact details, digital signature, and clinic stamp.', '<button class="button button-primary" type="submit" form="profile-form" data-profile-save>Save changes</button>')}
+    <div class="chart-tabs profile-tabs" role="tablist" aria-label="Profile sections">
+      <button type="button" role="tab" id="profile-tab-personal" class="chart-tab ${profileTab === 'personal' ? 'active' : ''}" data-profile-tab="personal" aria-controls="profile-panel-personal" aria-selected="${profileTab === 'personal'}" tabindex="${profileTab === 'personal' ? '0' : '-1'}">Personal details</button>
+      <button type="button" role="tab" id="profile-tab-stamp" class="chart-tab ${profileTab === 'stamp' ? 'active' : ''}" data-profile-tab="stamp" aria-controls="profile-panel-stamp" aria-selected="${profileTab === 'stamp'}" tabindex="${profileTab === 'stamp' ? '0' : '-1'}">Electronic signature &amp; official clinic stamp</button>
+    </div>
+    <section class="profile-tab-panel" id="profile-panel-personal" role="tabpanel" aria-labelledby="profile-tab-personal" data-profile-tab-panel="personal" tabindex="0" ${profileTab === 'personal' ? '' : 'hidden'}>
+      <div class="account-page-grid">
       <form class="panel profile-editor-panel" id="profile-form">
         <div class="panel-header"><div><h2>Personal details</h2><p>Shown in your account menu and profile.</p></div></div>
         <div class="profile-editor">
@@ -3303,7 +3309,9 @@ function profilePage() {
         <p class="profile-storage-note">Signature &amp; official clinic stamp below sync with prescriptions, invoices, and receipts.</p>
       </aside>
     </div>
-    <form class="panel" id="stamp-settings-form">
+    </section>
+    <section class="profile-tab-panel" id="profile-panel-stamp" role="tabpanel" aria-labelledby="profile-tab-stamp" data-profile-tab-panel="stamp" tabindex="0" ${profileTab === 'stamp' ? '' : 'hidden'}>
+      <form class="panel" id="stamp-settings-form">
       <div class="panel-header">
         <div><h2>Electronic signature &amp; official clinic stamp</h2><p>Used automatically when signing prescriptions and issuing stamped patient invoices &amp; receipts.</p></div>
         <button class="button button-primary button-small" type="submit">Save stamp &amp; signature settings</button>
@@ -3346,7 +3354,8 @@ function profilePage() {
           <small class="table-sub">${savedSig ? 'Saved drawn/uploaded signature active' : 'Using clinician script signature until you draw or upload one'}</small>
         </aside>
       </div>
-    </form>`;
+    </form>
+    </section>`;
 }
 
 function settingsPage() {
@@ -3463,7 +3472,11 @@ function render() {
     renderedPage = activePage;
   }
   polishResponsive();
-  if (activePage === 'profile') initSignaturePadCanvas('profile-signature-pad');
+  if (activePage === 'profile') {
+    const personalSaveButton = document.querySelector('[data-profile-save]');
+    if (personalSaveButton) personalSaveButton.hidden = profileTab !== 'personal';
+    if (profileTab === 'stamp') initSignaturePadCanvas('profile-signature-pad');
+  }
 }
 
 function dueInvoices() {
@@ -4616,6 +4629,21 @@ document.addEventListener('change', (event) => {
   reader.readAsDataURL(file);
 });
 
+document.addEventListener('keydown', (event) => {
+  const activeTab = event.target instanceof Element ? event.target.closest('[data-profile-tab]') : null;
+  if (!activeTab) return;
+  const tabs = Array.from(document.querySelectorAll('[data-profile-tab]'));
+  const currentIndex = tabs.indexOf(activeTab);
+  let nextIndex = -1;
+  if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+  if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+  if (event.key === 'Home') nextIndex = 0;
+  if (event.key === 'End') nextIndex = tabs.length - 1;
+  if (nextIndex < 0) return;
+  event.preventDefault();
+  tabs[nextIndex].focus();
+  tabs[nextIndex].click();
+});
 document.addEventListener('click', (event) => {
   const accountToggle = event.target.closest('[data-account-menu-toggle]');
   if (accountToggle) {
@@ -5047,6 +5075,23 @@ document.addEventListener('click', (event) => {
     activeTooth = '';
     activePage = 'chart';
     render();
+    return;
+  }
+  const profileTabButton = event.target.closest('[data-profile-tab]');
+  if (profileTabButton) {
+    profileTab = profileTabButton.dataset.profileTab;
+    document.querySelectorAll('[data-profile-tab]').forEach((tab) => {
+      const selected = tab.dataset.profileTab === profileTab;
+      tab.classList.toggle('active', selected);
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
+    document.querySelectorAll('[data-profile-tab-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.profileTabPanel !== profileTab;
+    });
+    const personalSaveButton = document.querySelector('[data-profile-save]');
+    if (personalSaveButton) personalSaveButton.hidden = profileTab !== 'personal';
+    if (profileTab === 'stamp') initSignaturePadCanvas('profile-signature-pad');
     return;
   }
   const chartTab = event.target.closest('[data-chart-tab]');
