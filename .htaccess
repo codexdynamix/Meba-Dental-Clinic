@@ -8,12 +8,31 @@ ServerSignature Off
   Header set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 
-<Files "send-appointment.php">
+<FilesMatch "^(send-appointment|accounting|enquiries|documents|send-document)\.php$">
   <IfModule mod_headers.c>
     Header set Cache-Control "no-store, no-cache, must-revalidate"
   </IfModule>
-</Files>
+</FilesMatch>
 
-<FilesMatch "^\.">
+<FilesMatch "(^\.|^config\.php$|^config\.local\.php|^server\.js$|^package(-lock)?\.json$|^metadata\.json$|\.sql$)">
   Require all denied
 </FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Block direct web access to internal directories
+  RewriteRule ^(database|data|node_modules|\.github)/ - [F,L]
+
+  # Backoffice aliases & static files
+  RewriteRule ^backoffice/?$ /admin [R=302,L]
+  RewriteRule ^admin/?$ backoffice/index.html [L]
+  RewriteRule ^admin/(.+)$ backoffice/$1 [L]
+
+  # Clean API routes -> PHP 8+ & MySQL handlers
+  RewriteRule ^api/accounting/?$ api/accounting.php [L,QSA]
+  RewriteRule ^api/enquiries/?$ api/enquiries.php [L,QSA]
+  RewriteRule ^api/enquiries/([^/]+)/?$ api/enquiries.php?id=$1 [L,QSA]
+  RewriteRule ^api/documents/?$ api/documents.php [L,QSA]
+  RewriteRule ^api/send-document/?$ api/send-document.php [L,QSA]
+</IfModule>

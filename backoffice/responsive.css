@@ -1,0 +1,1454 @@
+/* Proportional layout. One inset, one type scale, one control size.
+   Phone ≤699, tablet 700–1099 (full-width, drawer nav), desktop ≥1100. */
+
+:root {
+  --inset: 24px;
+  --card-radius: 14px;
+  --control-h: 34px;
+  --stack: 12px;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+.app-shell,
+.main-area,
+.page-content,
+.page-content > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sidebar {
+  width: 228px;
+  flex-basis: 228px;
+  padding: 12px 10px 0;
+}
+
+.brand {
+  gap: 10px;
+  padding: 2px 8px 12px;
+}
+
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 16px;
+}
+
+.brand-name {
+  font-size: 16px;
+}
+
+.clinic-switcher {
+  margin: 0 4px 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+
+.clinic-avatar {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  font-size: 13px;
+}
+
+.nav-item {
+  min-height: 36px;
+  padding: 6px 10px;
+  gap: 8px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.nav-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.nav-item svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sidebar-bottom {
+  gap: 6px;
+  padding: 8px 4px calc(10px + env(safe-area-inset-bottom));
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+}
+
+.sign-out-button {
+  min-height: 34px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.topbar,
+.page-content,
+.privacy-note {
+  padding-left: max(var(--inset), env(safe-area-inset-left));
+  padding-right: max(var(--inset), env(safe-area-inset-right));
+}
+
+.topbar {
+  height: calc(48px + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  gap: 8px;
+}
+
+.breadcrumb {
+  font-size: 13px;
+  min-width: 0;
+}
+
+.breadcrumb strong {
+  font-size: 15px;
+}
+
+.today-label {
+  font-size: 12px;
+}
+
+.billing-notification-toggle,
+.mobile-menu,
+.top-avatar {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+}
+
+.page-content {
+  width: min(1120px, 100%);
+  padding-top: 16px;
+  padding-bottom: 20px;
+}
+
+.privacy-note {
+  padding-top: 0;
+  padding-bottom: 18px;
+  font-size: 11px;
+}
+
+.page-heading {
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.eyebrow {
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+
+h1 {
+  font-size: 22px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.heading-subtitle {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.heading-actions {
+  gap: 8px;
+}
+
+.button {
+  min-height: var(--control-h);
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.button-small {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.metrics-grid,
+.billing-highlight {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.metric-card,
+.billing-box,
+.panel,
+.toolbar,
+.report-controls,
+.notice-card,
+.table-wrap {
+  border-radius: var(--card-radius);
+}
+
+.metric-card,
+.billing-box {
+  min-height: 0;
+  padding: 12px 14px 11px;
+}
+
+.metric-top,
+.billing-box span {
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.metric-icon {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.metric-value,
+.billing-box strong {
+  margin-top: 6px;
+  font-size: 20px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.metric-foot,
+.billing-box small {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.dashboard-grid,
+.calendar-dashboard {
+  gap: var(--stack);
+  align-items: start;
+}
+
+.panel-header {
+  gap: 8px;
+  padding: 12px 14px;
+  flex-wrap: wrap;
+}
+
+.panel-header h2,
+.prescription-medication h3 {
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.panel-header p {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.panel-footer {
+  padding: 10px 14px;
+}
+
+.date-switch {
+  gap: 6px;
+  font-size: 12px;
+}
+
+.date-switch button,
+.date-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.calendar-legend,
+.period-chart-legend {
+  gap: 10px 14px;
+  padding: 8px 14px;
+  font-size: 11px;
+}
+
+.calendar-head-time,
+.calendar-provider-head {
+  min-height: 36px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.calendar-time-column,
+.calendar-provider-column {
+  grid-template-rows: repeat(20, 26px);
+}
+
+.calendar-provider-column {
+  background-image:
+    repeating-linear-gradient(to bottom, transparent 0, transparent 25px, #e5e5ea 25px, #e5e5ea 26px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 51px, #dfe1ed 51px, #dfe1ed 52px);
+}
+
+.calendar-time-slot {
+  padding: 2px 6px 0 0;
+  font-size: 10px;
+}
+
+.calendar-appointment {
+  gap: 1px;
+  margin: 1px 3px;
+  padding: 3px 6px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.calendar-appointment strong,
+.calendar-appointment small {
+  font-size: 10.5px;
+}
+
+.day-summary {
+  padding: 2px 14px;
+}
+
+.day-summary > div {
+  padding: 9px 0;
+  font-size: 12px;
+}
+
+.day-summary strong {
+  font-size: 13px;
+}
+
+.recall-row,
+.provider-row,
+.schedule-row {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+
+.recall-row {
+  gap: 8px;
+  align-items: center;
+}
+
+.patient-avatar,
+.person-avatar {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  font-size: 10px;
+}
+
+.toolbar {
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 6px;
+}
+
+.search-box {
+  min-height: var(--control-h);
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: 10px;
+}
+
+.select-control {
+  min-height: var(--control-h);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.summary-strip {
+  gap: 8px 16px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+
+.summary-strip strong {
+  font-size: 13px;
+}
+
+.table-wrap th,
+.table-wrap td {
+  padding: 8px 10px;
+}
+
+.table-wrap th {
+  font-size: 10.5px;
+}
+
+.table-wrap td {
+  font-size: 12.5px;
+}
+
+.table-primary {
+  font-size: 13px;
+}
+
+.table-sub {
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.status {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.chart-tabs {
+  max-width: 100%;
+  margin-bottom: 12px;
+}
+
+.page-content > .chart-tabs .chart-tab:first-child,
+.page-content > .report-tabs .chart-tab:first-child {
+  padding-left: 2px;
+}
+
+.chart-tab {
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.view-switch {
+  border-radius: 10px;
+}
+
+.view-switch button {
+  min-height: 28px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+.appointment-view-toolbar {
+  gap: 10px;
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+
+.calendar-date-controls {
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.calendar-date-controls strong {
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+  text-align: center;
+}
+
+.week-day {
+  min-height: 220px;
+}
+
+.week-day-header {
+  gap: 2px;
+  padding: 8px;
+}
+
+.week-day-header span,
+.week-day-header small {
+  font-size: 10px;
+}
+
+.week-day-header strong {
+  font-size: 12px;
+}
+
+.week-day-list {
+  gap: 5px;
+  padding: 6px;
+}
+
+.week-appointment {
+  gap: 2px;
+  padding: 6px;
+}
+
+.week-appointment strong,
+.week-appointment span,
+.week-appointment small {
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.month-weekday {
+  padding: 6px 4px;
+  font-size: 10px;
+  text-align: center;
+}
+
+.month-day {
+  min-height: 72px;
+  gap: 2px;
+  padding: 4px;
+}
+
+.month-day-number {
+  font-size: 11px;
+}
+
+.month-appointment,
+.month-more {
+  font-size: 10px;
+  line-height: 1.25;
+  padding: 1px 3px;
+}
+
+.report-controls {
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px;
+}
+
+.report-controls label,
+.report-controls > span {
+  font-size: 12px;
+}
+
+.report-controls .select-control,
+.report-controls input {
+  min-width: 0;
+  width: 100%;
+}
+
+.period-chart-list {
+  padding: 2px 14px 12px;
+}
+
+.period-chart-item {
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 4px 8px;
+  padding: 7px 0;
+}
+
+.period-chart-label,
+.period-series,
+.period-series strong {
+  font-size: 12px;
+}
+
+.period-series {
+  grid-template-columns: minmax(52px, 68px) minmax(0, 1fr) auto;
+  gap: 6px;
+  min-width: 0;
+}
+
+.period-series strong {
+  font-size: 11px;
+}
+
+.period-track {
+  height: 7px;
+}
+
+.patient-volume-chart {
+  overflow: hidden;
+  padding: 4px 8px 10px;
+}
+
+.patient-volume-svg {
+  min-width: 0;
+  width: 100%;
+}
+
+.report-bars {
+  padding: 4px 14px 12px;
+}
+
+.report-bar-row {
+  grid-template-columns: minmax(0, 1.1fr) minmax(40px, 2fr) auto;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 12px;
+}
+
+.report-bar-row strong {
+  font-size: 12px;
+}
+
+.prescription-card-summary {
+  gap: 6px;
+  padding: 12px 14px;
+}
+
+.prescription-icon {
+  width: 32px;
+  height: 32px;
+  flex-basis: 32px;
+  border-radius: 9px;
+  font-size: 16px;
+}
+
+.prescription-summary-details {
+  padding-left: 43px;
+  font-size: 12px;
+}
+
+.prescription-detail-grid,
+.inventory-detail-grid,
+.billing-summary-grid,
+.chart-summary-grid,
+.role-grid {
+  gap: 8px;
+}
+
+.prescription-detail-grid > div,
+.inventory-detail-grid > div,
+.billing-summary-grid > div {
+  padding: 8px 10px;
+}
+
+.prescription-card-expanded,
+.chart-note,
+.imaging-record,
+.prescription-record {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+
+.tooth-chart {
+  padding: 12px;
+}
+
+.tooth-row {
+  gap: 3px;
+}
+
+button.tooth {
+  height: 32px;
+  min-width: 0;
+  padding: 0 1px;
+  border-radius: 5px;
+  font-size: 9px;
+}
+
+.tooth-legend {
+  gap: 8px 12px;
+  margin-top: 12px;
+  font-size: 11px;
+}
+
+.tooth-editor {
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.quick-actions-list {
+  gap: 6px;
+  padding: 10px 12px 12px;
+}
+
+.quick-actions-list .button {
+  flex: 1 1 calc(50% - 6px);
+}
+
+.chart-info-list {
+  padding: 2px 14px 8px;
+}
+
+.chart-info-list > div {
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 12px;
+}
+
+.role-grid {
+  padding: 12px;
+}
+
+.modal {
+  width: min(480px, calc(100% - 32px));
+}
+
+.modal-heading {
+  padding: 12px 12px 10px 14px;
+}
+
+.modal-heading h2 {
+  font-size: 16px;
+}
+
+.form-grid {
+  gap: 8px 10px;
+  padding: 12px 14px 4px;
+}
+
+.field input,
+.field select,
+.field textarea {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.invoice-line-row {
+  gap: 8px;
+  padding: 8px;
+}
+
+.toast {
+  font-size: 13px;
+  padding: 12px 14px;
+}
+
+/* Tablet: drawer navigation, content uses the full width so calendars,
+   charts, and tables keep their detail without a 260px sidebar. */
+@media (max-width: 1099px) {
+  :root {
+    --inset: 16px;
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 40;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(280px, 84vw);
+    flex-basis: auto;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding-top: calc(12px + env(safe-area-inset-top));
+    border-right: 0;
+    border-radius: 0 18px 18px 0;
+    transform: translateX(calc(-100% - 16px));
+    transition: transform 0.28s var(--ease, ease);
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+    box-shadow: 16px 0 40px rgba(23, 36, 69, 0.16);
+  }
+
+  .sidebar-backdrop:not([hidden]) {
+    display: block;
+    z-index: 35;
+  }
+
+  body.nav-open {
+    overflow: hidden;
+  }
+
+  .mobile-menu {
+    display: inline-flex;
+  }
+
+  .topbar {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    height: calc(48px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    gap: 6px;
+  }
+
+  .topbar-actions {
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .breadcrumb {
+    justify-content: flex-start;
+  }
+
+  .breadcrumb > span,
+  .breadcrumb > b {
+    display: none;
+  }
+
+  .breadcrumb strong {
+    overflow: hidden;
+    font-size: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .top-avatar {
+    display: none;
+  }
+
+  .today-label {
+    display: block;
+    max-width: 42vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .metrics-grid,
+  .billing-highlight {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .dashboard-grid,
+  .calendar-dashboard {
+    grid-template-columns: minmax(0, 1.55fr) minmax(210px, 0.72fr);
+  }
+
+  .role-grid,
+  .chart-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .prescription-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .report-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+  }
+
+  .report-controls > span {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .table-wrap {
+    max-width: 100%;
+    overflow: auto;
+  }
+
+  .table-wrap table,
+  .table-wrap .treatment-table,
+  .table-wrap .inventory-table,
+  .table-wrap .inventory-product-table,
+  .table-wrap .inventory-supplier-table,
+  .table-wrap .inventory-purchase-table,
+  .table-wrap .inventory-history-table,
+  .table-wrap .billing-invoice-table {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .table-wrap th,
+  .table-wrap td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .week-appointment strong,
+  .week-appointment span,
+  .week-appointment small,
+  .month-appointment {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 899px) {
+  .metrics-grid,
+  .billing-highlight {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-grid,
+  .calendar-dashboard,
+  .chart-summary-grid,
+  .role-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .prescription-detail-grid,
+  .inventory-detail-grid,
+  .billing-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .week-calendar {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 50%;
+    grid-template-columns: none;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+  }
+
+  .week-day {
+    min-width: 0;
+    min-height: 280px;
+    scroll-snap-align: start;
+  }
+
+  .week-appointment,
+  .week-appointment strong,
+  .week-appointment span,
+  .week-appointment small {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Phone */
+@media (max-width: 699px) {
+  :root {
+    --inset: 12px;
+    --card-radius: 12px;
+    --control-h: 36px;
+    --stack: 10px;
+  }
+
+  .main-area {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  .topbar {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    height: calc(46px + env(safe-area-inset-top));
+    gap: 4px;
+  }
+
+  .breadcrumb strong {
+    font-size: 15px;
+    text-align: left;
+  }
+
+  .today-label {
+    display: none;
+  }
+
+  .topbar-actions {
+    gap: 0;
+  }
+
+  .page-content {
+    padding-top: 12px;
+    padding-bottom: 8px;
+  }
+
+  .account-page-grid,
+  .settings-page-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-editor {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .profile-fields {
+    width: 100%;
+  }
+
+  .security-panel {
+    grid-column: auto;
+  }
+
+  .settings-row {
+    gap: 12px;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .page-heading {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  h1 {
+    font-size: 18px;
+  }
+
+  .heading-subtitle {
+    font-size: 12.5px;
+  }
+
+  .heading-actions {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .heading-actions .button {
+    flex: 1 1 calc(50% - 4px);
+    width: auto;
+    min-height: 36px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+  }
+
+  .metric-card,
+  .billing-box {
+    padding: 10px 11px 9px;
+  }
+
+  .metric-top,
+  .billing-box span {
+    font-size: 11px;
+  }
+
+  .metric-value,
+  .billing-box strong {
+    font-size: 17px;
+  }
+
+  .metric-foot,
+  .billing-box small {
+    font-size: 11px;
+  }
+
+  .panel-header {
+    padding: 10px 12px;
+  }
+
+  .panel-header h2 {
+    font-size: 13.5px;
+  }
+
+  .panel-header p {
+    font-size: 11.5px;
+  }
+
+  .calendar-legend {
+    padding: 8px 12px;
+    gap: 6px 10px;
+  }
+
+  .schedule-calendar.single-provider .calendar-head,
+  .schedule-calendar.single-provider .calendar-body {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+
+  .provider-switch {
+    gap: 6px;
+    padding: 8px 12px 2px;
+  }
+
+  .provider-switch button {
+    min-height: 32px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .calendar-appointment {
+    font-size: 12px;
+  }
+
+  .calendar-appointment strong,
+  .calendar-appointment span,
+  .calendar-appointment small {
+    font-size: 11.5px;
+    white-space: normal;
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .search-box {
+    flex: 1 1 auto;
+    flex-basis: auto;
+    width: auto;
+    min-width: 0;
+  }
+
+  .filter-toggle {
+    flex: 0 0 auto;
+    min-height: 36px;
+  }
+
+  .toolbar-filters {
+    flex-basis: 100%;
+  }
+
+  .view-switch {
+    width: 100%;
+  }
+
+  .view-switch button {
+    flex: 1;
+    min-height: 32px;
+    font-size: 12.5px;
+  }
+
+  .appointment-view-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .calendar-date-controls {
+    width: 100%;
+  }
+
+  .week-calendar {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 100%;
+    grid-template-columns: none;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+  }
+
+  .week-day {
+    min-width: 0;
+    width: 100%;
+    min-height: 200px;
+    scroll-snap-align: start;
+    border-right: 0.5px solid var(--line);
+    border-bottom: 0;
+  }
+
+  .week-day-header {
+    min-height: 36px;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .week-day-header span,
+  .week-day-header strong,
+  .week-day-header small {
+    font-size: 12px;
+  }
+
+  .week-appointment {
+    min-height: 0;
+    padding: 7px 8px;
+  }
+
+  .month-calendar,
+  .month-calendar.agenda {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    overflow: hidden;
+  }
+
+  .month-weekday {
+    display: block;
+    padding: 6px 0;
+    font-size: 10px;
+    text-align: center;
+  }
+
+  .month-day {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: auto;
+    min-height: 62px;
+    padding: 4px 2px 3px;
+    gap: 2px;
+    border-right: 0.5px solid #edf1f3;
+    text-align: left;
+  }
+
+  .month-day:not(:has(.month-appointment)) {
+    display: flex;
+  }
+
+  .month-day-number {
+    display: block;
+    font-size: 12px;
+    line-height: 1.1;
+  }
+
+  .month-day-name {
+    display: none;
+  }
+
+  .month-appointment {
+    display: block;
+    flex: none;
+    width: 100%;
+    padding: 1px 2px;
+    overflow: hidden;
+    font-size: 9px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .month-more {
+    font-size: 9px;
+    line-height: 1.2;
+  }
+
+  .table-wrap {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .table-wrap table {
+    display: block;
+    min-width: 0 !important;
+    width: 100%;
+  }
+
+  .table-wrap thead {
+    display: none;
+  }
+
+  .table-wrap tbody {
+    display: grid;
+    gap: 8px;
+  }
+
+  .table-wrap tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 10px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 0 0 0.5px rgba(60, 60, 67, 0.1);
+  }
+
+  .table-wrap td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 2px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    font-size: 12.5px;
+    white-space: normal;
+  }
+
+  .table-wrap td::before {
+    content: attr(data-label);
+    flex: none;
+    width: auto;
+    padding: 0;
+    color: #8e8e93;
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-align: left;
+    text-transform: uppercase;
+  }
+
+  .table-wrap td.card-identity {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+
+  .table-wrap td.card-identity::before,
+  .table-wrap td.card-actions::before,
+  .table-wrap td.card-empty::before {
+    content: none;
+  }
+
+  .table-wrap td.card-identity .table-primary {
+    font-size: 15px;
+  }
+
+  .table-wrap td.card-status {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .table-wrap td.card-status::before {
+    content: attr(data-label);
+  }
+
+  .table-wrap td.card-actions {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding-top: 8px;
+    border-top: 0.5px solid rgba(23, 36, 69, 0.1);
+  }
+
+  .table-wrap td.card-empty {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+
+  .table-wrap tr:has(td.card-empty) {
+    display: block;
+    background: transparent;
+    box-shadow: none;
+    padding: 6px 0;
+  }
+
+  .table-wrap td.card-actions .table-actions,
+  .table-wrap td.card-actions .more-menu.open {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .table-wrap td.card-actions .table-action,
+  .table-wrap td.card-actions .button {
+    display: inline-flex;
+    width: auto;
+    flex: 0 1 auto;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: #f2f2f7;
+    font-size: 12.5px;
+  }
+
+  .table-wrap td.card-actions .action-primary {
+    background: var(--navy);
+    color: #fff;
+  }
+
+  .table-wrap td.card-actions .destructive-link {
+    background: #fff5f4;
+    color: #a84740;
+  }
+
+  .period-chart-item {
+    grid-template-columns: 1fr;
+    gap: 3px;
+    padding: 8px 0;
+  }
+
+  .period-chart-label {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .period-series {
+    grid-template-columns: 58px minmax(0, 1fr) auto;
+  }
+
+  .chart-tab {
+    min-height: 36px;
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+
+  .prescription-summary-details {
+    padding-left: 0;
+  }
+
+  .prescription-card-header,
+  .prescription-medication {
+    align-items: flex-start;
+    min-width: 0;
+  }
+
+  .prescription-summary-status {
+    gap: 8px;
+  }
+
+  .recall-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .recall-contact {
+    margin-left: auto;
+    min-height: 32px;
+  }
+
+  .billing-notification-panel {
+    position: fixed;
+    top: calc(50px + env(safe-area-inset-top));
+    right: var(--inset);
+    left: var(--inset);
+    width: auto;
+  }
+
+  .tabbar {
+    right: var(--inset);
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    left: var(--inset);
+    height: 52px;
+    padding: 3px;
+    border-radius: 16px;
+  }
+
+  .tabbar-item,
+  .tabbar .nav-item {
+    min-height: 0;
+    height: auto;
+    gap: 1px;
+    padding: 3px 1px 4px;
+    font-size: 10px;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+  }
+
+  .tabbar-item svg,
+  .tabbar .nav-item svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .toast {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+
+  .quick-actions-list .button {
+    flex: 1 1 100%;
+  }
+
+  dialog.modal {
+    border-radius: 16px 16px 0 0;
+  }
+
+  .privacy-note {
+    padding-bottom: 10px;
+  }
+}
+
+@media (max-width: 380px) {
+  .metrics-grid,
+  .billing-highlight,
+  .prescription-detail-grid,
+  .inventory-detail-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .heading-actions .button {
+    flex-basis: 100%;
+  }
+
+  h1 {
+    font-size: 17px;
+  }
+
+  .month-day {
+    min-height: 52px;
+  }
+}
+
+@media (min-width: 1100px) and (max-width: 1280px) {
+  .dashboard-grid,
+  .calendar-dashboard {
+    grid-template-columns: minmax(0, 1.45fr) minmax(220px, 0.7fr);
+  }
+}

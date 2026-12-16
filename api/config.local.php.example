@@ -1,0 +1,19 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Copy this file to api/config.local.php on Hostinger and fill in your
+ * MySQL database details from hPanel -> Databases -> Management.
+ * Never commit api/config.local.php with real credentials to git.
+ */
+return [
+    'db_host' => 'localhost',
+    'db_port' => '3306',
+    'db_name' => 'u000000000_meba_dental',
+    'db_user' => 'u000000000_meba_user',
+    'db_pass' => '',
+    'form_origin' => 'https://meba.dental',
+    'mail_from' => 'noreply@meba.dental',
+    'mail_from_name' => 'MEBA Dental Clinic',
+    'mail_reply_to' => 'meba9893@gmail.com',
+];

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>MEBA Dental Clinic · Admin Backoffice</title>
+  <meta name="description" content="MEBA Dental Clinic admin backoffice for appointments, website enquiries, patient charts, billing, accounting, and inventory." />
+  <meta name="theme-color" content="#f4f3f8" />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/admin/clinic.css" />
+  <link rel="stylesheet" href="/admin/ios.css" />
+  <link rel="stylesheet" href="/admin/responsive.css" />
+  <style>
+    button:not(:disabled),
+    [role="button"]:not(:disabled) {
+      cursor: pointer;
+    }
+    html {
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+    }
+    .nav-item-external {
+      margin-top: 8px;
+      text-decoration: none;
+    }
+    .enquiry-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      border-radius: 14px;
+      background: var(--lavender-pale, #ece9f6);
+      color: var(--navy, #1e2438);
+      border: 1px solid rgba(30, 36, 56, 0.08);
+    }
+    .enquiry-banner strong {
+      font-weight: 600;
+    }
+    .sidebar {
+      overflow: hidden !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    .main-nav {
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+    }
+    .sidebar-bottom {
+      flex: 0 0 auto !important;
+      margin-top: auto;
+      background: var(--sidebar, #f4f3f8);
+      border-top: 1px solid rgba(30, 36, 56, 0.08);
+    }
+    .sign-out-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .sign-out-button svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .signed-out-screen {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--bg, #f4f3f8);
+    }
+    [hidden],
+    .signed-out-screen[hidden],
+    .app-shell[hidden] {
+      display: none !important;
+    }
+    .signed-out-card {
+      width: min(420px, 100%);
+      background: #fff;
+      border: 1px solid var(--line, #e5e5ea);
+      border-radius: 16px;
+      padding: 28px;
+      display: grid;
+      gap: 14px;
+      box-shadow: 0 12px 32px rgba(23, 36, 69, 0.08);
+    }
+    .signed-out-card .select-control {
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 12px;
+      border: 1px solid #d1d1d6;
+      border-radius: 10px;
+      background: #fff;
+      color: var(--navy, #172445);
+      font-size: 13px;
+    }
+    .signed-out-card h1 {
+      margin: 0;
+      font-size: 20px;
+      color: var(--navy, #1e2438);
+    }
+    .signed-out-card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted, #596380);
+      line-height: 1.5;
+    }
+    .signed-out-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+<div class="clinic-host">
+<div class="signed-out-screen" id="signed-out-screen" hidden>
+  <div class="signed-out-card">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <span class="brand-name">Meba<span>.</span><small>ADMIN BACKOFFICE</small></span>
+    </div>
+    <h1>Signed out of Backoffice</h1>
+    <p>Your staff session has been closed on this screen. Choose an operator to sign back in, or return to the public MEBA Dental Clinic website.</p>
+    <div class="field">
+      <label for="signed-out-operator">Operator account</label>
+      <select id="signed-out-operator" class="select-control"></select>
+    </div>
+    <div class="signed-out-actions">
+      <button type="button" class="button button-primary" id="sign-back-in-btn">Sign in to Backoffice</button>
+      <a href="/" class="button">Public website</a>
+    </div>
+  </div>
+</div>
+<div class="app-shell" id="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <a class="brand" href="#overview" data-page="overview" aria-label="Meba Dental Clinic, Today">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <span class="brand-name">Meba<span>.</span><small>ADMIN BACKOFFICE</small></span>
+      </a>
+      <div class="clinic-switcher" aria-label="Meba Dental Clinic">
+        <span class="clinic-avatar" aria-hidden="true">M</span>
+        <span class="clinic-name">Meba Dental Clinic<small>Jowai · Practice workspace</small></span>
+      </div>
+    </div>
+    <nav class="main-nav" aria-label="Main navigation">
+      <p class="nav-label">Daily work</p>
+      <button type="button" class="nav-item active" data-page="overview"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.25"/><path d="M12 3.5v2.2M12 18.3V20.5M3.5 12h2.2M18.3 12H20.5M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></svg></span>Today</button>
+      <button type="button" class="nav-item" data-page="appointments"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M8 3.8v3.2M16 3.8v3.2M4 10.2h16"/></svg></span>Schedule<span class="nav-count" id="nav-appointment-count">0</span></button>
+      <button type="button" class="nav-item" data-page="enquiries"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.4"/><path d="m4.5 7 7.5 5.4L19.5 7"/></svg></span>Website requests<span class="nav-count" id="nav-enquiry-count">0</span></button>
+      <button type="button" class="nav-item" data-page="patients"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.1"/><path d="M5.8 19.2c.8-3 3-4.6 6.2-4.6s5.4 1.6 6.2 4.6"/></svg></span>Patients</button>
+      <button type="button" class="nav-item" data-page="treatments"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4.5h8l1 3.2c.8 2.6.2 4.6-1.2 6.2-.9 1-1.5 2.2-1.6 3.6-.2 2-1.2 2.5-2.2 2.5s-2-.5-2.2-2.5c-.1-1.4-.7-2.6-1.6-3.6C6.8 12.3 6.2 10.3 7 7.7L8 4.5z"/><path d="M9.2 4.5c.4 1.6 1.4 2.5 2.8 2.5s2.4-.9 2.8-2.5"/></svg></span>Treatment plans</button>
+      <button type="button" class="nav-item" data-page="prescriptions"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="3.5" width="8" height="17" rx="4"/><path d="M8 12h8"/></svg></span>Prescriptions<span class="nav-count" id="nav-prescription-count">0</span></button>
+      <button type="button" class="nav-item" data-page="documents"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 3.5h7.8L18.5 7.7v12.8a1.5 1.5 0 0 1-1.5 1.5h-10.5a1.5 1.5 0 0 1-1.5-1.5V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M14 3.5V8h4.5M8.5 12.5h7M8.5 16h5"/></svg></span>Electronic docs<span class="nav-count" id="nav-docs-count">0</span></button>
+      <p class="nav-label nav-label-spaced">Practice</p>
+      <button type="button" class="nav-item" data-page="billing"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="2.2"/><path d="M3.5 10h17M7 14.2h4"/></svg></span>Billing</button>
+      <button type="button" class="nav-item" data-page="accounting"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="15" height="17" rx="2.2"/><path d="M8 7.5h8M8 11.5h2M12 11.5h4M8 15.5h2M12 15.5h4"/></svg></span>Accounting</button>
+      <button type="button" class="nav-item" data-page="inventory"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8.2 12 4.5l8 3.7-8 3.6-8-3.6z"/><path d="M12 11.8v7.7M4 8.2v7.2l8 3.6 8-3.6V8.2"/></svg></span>Inventory</button>
+      <button type="button" class="nav-item" data-page="reports"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 19V11M12 19V6M19 19v-7"/><path d="M4 19.5h16"/></svg></span>Reports</button>
+      <button type="button" class="nav-item" data-page="team"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2.6"/><path d="M4.6 18.4c.6-2.4 2.2-3.7 4.4-3.7s3.8 1.3 4.4 3.7"/><circle cx="16.4" cy="9.4" r="2"/><path d="M15.6 14.8c1.5.1 2.7.9 3.3 2.4"/></svg></span>Team &amp; access</button>
+      <p class="nav-label nav-label-spaced">Account</p>
+      <button type="button" class="nav-item" data-page="profile"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9.5" cy="10.5" r="2.2"/><path d="M6.2 16.5c.6-1.8 1.8-2.7 3.3-2.7s2.7.9 3.3 2.7M15.2 9.5h2.8M15.2 13h2.8"/></svg></span>Profile</button>
+      <button type="button" class="nav-item" data-page="settings"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M14 5v4M4 12h4M12 12h8M8 10v4M4 17h11M19 17h1M15 15v4"/></svg></span>Settings</button>
+      <p class="nav-label nav-label-spaced">Website</p>
+      <a class="nav-item nav-item-external" href="/"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span>Public website</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <button type="button" class="sign-out-button" data-action="sign-out" aria-label="Sign out of Admin Backoffice">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        <span>Sign out</span>
+      </button>
+    </div>
+  </aside>
+  <button type="button" class="sidebar-backdrop" id="sidebar-backdrop" hidden aria-label="Close menu"></button>
+  <main class="main-area">
+    <header class="topbar">
+      <button type="button" class="mobile-menu" id="mobile-menu" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><path d="M9 4.5v15"/></svg>
+      </button>
+      <div class="topbar-actions">
+        <div class="billing-notification">
+          <button type="button" class="billing-notification-toggle" data-billing-notifications aria-label="Billing reminders" aria-expanded="false" aria-controls="billing-notification-panel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 9.6a5.8 5.8 0 0 1 11.6 0c0 5.2 2 5.8 2 7.6H4.2c0-1.8 2-2.4 2-7.6"/><path d="M10 19.2a2 2 0 0 0 4 0"/></svg>
+            <span class="billing-notification-count" id="billing-notification-count" hidden>0</span>
+          </button>
+          <div class="billing-notification-panel" id="billing-notification-panel" hidden role="region" aria-label="Patient payment reminders"></div>
+        </div>
+        <span class="today-label" id="topbar-date"></span>
+        <div class="account-menu">
+          <button type="button" class="account-menu-toggle" data-account-menu-toggle aria-label="Open account menu" aria-expanded="false" aria-controls="account-dropdown">
+            <span class="avatar avatar-plum" data-account-avatar aria-hidden="true">MHP</span>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </button>
+          <div class="account-dropdown" id="account-dropdown" hidden role="region" aria-label="Account options">
+            <div class="account-dropdown-profile">
+              <span class="avatar avatar-plum" data-account-avatar aria-hidden="true">MHP</span>
+              <span><strong data-account-name>Dr. Mebalarisha H. Paswet</strong><small data-account-email>meba9893@gmail.com</small><small data-account-role>Practice owner</small></span>
+            </div>
+            <div class="account-operator-switcher">
+              <label for="operator-select">Active operator &amp; role</label>
+              <select id="operator-select" class="select-control" aria-label="Switch active clinic operator"></select>
+            </div>
+            <div class="account-dropdown-actions">
+              <button type="button" data-page="profile">Profile</button>
+              <button type="button" data-page="settings">Settings</button>
+              <button type="button" data-page="team">Team &amp; access</button>
+              <button type="button" data-action="open-public-site">View public site</button>
+              <button type="button" data-action="sign-out">Sign out</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+    <section class="page-content" id="page-content" aria-live="polite"></section>
+    <footer class="privacy-note">MEBA Dental Clinic · Admin Backoffice · Website enquiries &amp; accounting sync to server storage; clinical records stay in this browser.</footer>
+  </main>
+  <nav class="tabbar" aria-label="Primary">
+    <button type="button" class="tabbar-item nav-item active" data-page="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.25"/><path d="M12 3.5v2.2M12 18.3V20.5M3.5 12h2.2M18.3 12H20.5M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></svg><span>Today</span></button>
+    <button type="button" class="tabbar-item nav-item" data-page="appointments"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M8 3.8v3.2M16 3.8v3.2M4 10.2h16"/></svg><span>Schedule</span></button>
+    <button type="button" class="tabbar-item nav-item" data-page="enquiries"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.4"/><path d="m4.5 7 7.5 5.4L19.5 7"/></svg><span>Requests</span></button>
+    <button type="button" class="tabbar-item nav-item" data-page="patients"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.1"/><path d="M5.8 19.2c.8-3 3-4.6 6.2-4.6s5.4 1.6 6.2 4.6"/></svg><span>Patients</span></button>
+    <button type="button" class="tabbar-item" id="tab-more" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="17.5" cy="12" r="1.3" fill="currentColor" stroke="none"/></svg><span>More</span></button>
+  </nav>
+</div>
+<div class="toast" id="app-toast" role="status" aria-live="polite" hidden></div>
+<dialog class="modal" id="entry-modal" aria-labelledby="modal-title">
+  <form id="entry-form" method="dialog">
+    <div class="modal-heading">
+      <div><p class="eyebrow" id="modal-eyebrow">New record</p><h2 id="modal-title">Add appointment</h2></div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
+      </button>
+    </div>
+    <div class="form-grid" id="form-fields"></div>
+    <div class="form-error" id="form-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="button button-quiet" type="button" data-close-modal>Cancel</button>
+      <button class="button inventory-open-page" type="button" id="inventory-open-page" hidden>Open product page</button>
+      <button class="button button-primary" type="submit" id="form-submit">Save appointment</button>
+    </div>
+  </form>
+</dialog>
+</div>
+<script src="/admin/app.js?v=20261215d" defer></script>
+</body>
+</html>

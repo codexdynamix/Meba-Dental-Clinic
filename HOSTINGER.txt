@@ -1,8 +1,15 @@
-MEBA Dental Clinic — Hostinger upload
+MEBA Dental Clinic — Hostinger Shared Hosting (PHP 8+ & MySQL)
 
-1. Upload this zip in Hostinger File Manager.
-2. Extract every file directly into public_html (not inside another folder).
-3. Make sure PHP 8+ is enabled. The appointment form sends email through FormSubmit.
-4. Open your domain; index.html is the homepage.
-
-The site is static for fast loading. The only server-side file is send-appointment.php.
+1. Upload or deploy this repository directly into public_html (not inside another subfolder).
+2. Ensure PHP 8.1+ (with PDO_MySQL and cURL enabled) is selected in Hostinger hPanel.
+3. In Hostinger hPanel -> Databases -> Management, create a MySQL database and user.
+4. Import database/schema.sql in phpMyAdmin (optional: tables are also created automatically on first request).
+5. Copy api/config.local.php.example to api/config.local.php and fill in your Hostinger MySQL credentials:
+   - db_host: localhost
+   - db_name: your_hostinger_db_name
+   - db_user: your_hostinger_db_user
+   - db_pass: your_hostinger_db_password
+   - mail_from / mail_reply_to: domain email (e.g. noreply@meba.dental / meba9893@gmail.com) for patient electronic prescriptions, invoices & receipts
+6. Visit your domain for the public website (/) and /admin for the clinic Admin Backoffice.
+7. Appointment enquiries submitted via send-appointment.php are saved directly to MySQL (clinic_enquiries) and appear in the Admin Backoffice, while also forwarding via FormSubmit.
+8. Electronic prescriptions, invoices, receipts, and sharing logs sync to MySQL (clinic_accounting_state and clinic_electronic_docs) via /api/accounting.php, /api/documents.php, and /api/send-document.php.
