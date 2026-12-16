@@ -194,6 +194,31 @@ function ensure_mysql_schema(PDO $pdo): void
     );
 
     $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS clinic_staff_password_resets (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            staff_user_id BIGINT UNSIGNED NOT NULL,
+            token_hash CHAR(64) NOT NULL,
+            expires_at DATETIME NOT NULL,
+            consumed_at DATETIME NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_staff_password_reset_token (token_hash),
+            INDEX idx_staff_password_reset_user_created (staff_user_id, created_at),
+            INDEX idx_staff_password_reset_expiry (expires_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS clinic_staff_recovery_attempts (
+            ip_hash CHAR(64) NOT NULL PRIMARY KEY,
+            attempts INT UNSIGNED NOT NULL DEFAULT 0,
+            window_started_at DATETIME NOT NULL,
+            blocked_until DATETIME NULL,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_staff_recovery_blocked (blocked_until)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+
+    $pdo->exec(
         "CREATE TABLE IF NOT EXISTS clinic_enquiries (
             id VARCHAR(64) NOT NULL PRIMARY KEY,
             name VARCHAR(120) NOT NULL,

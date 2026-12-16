@@ -60,6 +60,12 @@ if (strlen($password) < 8 || strlen($password) > 200) {
 
 try {
     $pdo = get_pdo();
+    $emailCheck = $pdo->prepare('SELECT id FROM clinic_staff_users WHERE email = :email LIMIT 1');
+    $emailCheck->execute([':email' => $email]);
+    if ($emailCheck->fetchColumn() !== false) {
+        json_response(409, ['ok' => false, 'error' => 'That email is already in use.']);
+    }
+
     $stmt = $pdo->prepare(
         'INSERT INTO clinic_staff_users (username, name, email, role, password_hash, active)
          VALUES (:username, :name, :email, :role, :password_hash, 1)'
