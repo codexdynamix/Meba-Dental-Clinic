@@ -3834,7 +3834,7 @@ function openModal(mode, recordId = '') {
     document.getElementById('modal-title').textContent = inventoryItem ? 'Edit product' : 'Add a product';
     submitButton.innerHTML = inventoryItem ? 'Save changes' : 'Save product <span>↗</span>';
     formFields.innerHTML = field('name', 'Product name', 'text', { full: true, value: inventoryItem?.name, placeholder: 'e.g. Dental floss' }) +
-      field('sku', 'SKU / product code', 'text', { required: false, value: inventoryItem?.sku, placeholder: 'e.g. PPE-1001' }) +
+      field('sku', 'SKU / product code', 'text', { full: true, required: false, value: inventoryItem?.sku, placeholder: 'e.g. PPE-1001' }) +
       field('category', 'Category / description', 'text', { full: true, required: false, value: inventoryItem?.category, placeholder: 'e.g. Hygiene · Pack of 50' }) +
       field('quantity', 'Quantity on hand', 'number', { min: '0', step: '1', value: inventoryItem?.quantity }) +
       field('unit', 'Unit', 'text', { value: inventoryItem?.unit, placeholder: 'boxes' }) +
@@ -3842,7 +3842,7 @@ function openModal(mode, recordId = '') {
       field('supplierId', 'Preferred supplier', 'select', { required: false, options: [{ value: '', label: 'No preferred supplier', selected: !inventoryItem?.supplierId }, ...data.suppliers.map((supplier) => ({ value: supplier.id, label: supplier.name, selected: supplier.id === inventoryItem?.supplierId }))] }) +
       field('reorderPoint', 'Reorder when quantity reaches', 'number', { min: '0', step: '1', value: inventoryItem?.reorderPoint ?? 1 }) +
       field('targetStock', 'Target stock quantity', 'number', { min: '1', step: '1', value: inventoryItem?.targetStock ?? 10 }) +
-      field('location', 'Storage location', 'text', { required: false, value: inventoryItem?.location, placeholder: 'e.g. Sterile storage · Shelf A' }) +
+      field('location', 'Storage location', 'text', { full: true, required: false, value: inventoryItem?.location, placeholder: 'e.g. Sterile storage · Shelf A' }) +
       field('notes', 'Product notes', 'textarea', { full: true, required: false, value: inventoryItem?.notes, placeholder: 'Storage guidance, preferred brand, or other product notes' }) +
       (inventoryItem ? field('adjustmentNote', 'Reason for quantity change (if changing stock)', 'text', { full: true, required: false, placeholder: 'Required only when quantity changes' }) : '');
   } else if (mode === 'supplier' || mode === 'edit-supplier') {
