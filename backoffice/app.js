@@ -309,6 +309,33 @@ let docLogFilterType = 'All';
 let docLogFilterChannel = 'All';
 let docLogSearch = '';
 let activeDocPreview = null;
+let scheduleSyncRevision = 0;
+let scheduleSyncReady = false;
+let scheduleSyncStatus = 'checking';
+let scheduleSyncMessage = 'Checking the shared schedule…';
+let scheduleSyncTimer = 0;
+let scheduleSyncInProgress = false;
+let scheduleSyncPending = false;
+let sharedClinicScheduleState = null;
+let lastSharedClinicScheduleJson = '';
+let staffAccountsLoaded = false;
+let scheduleSyncConflictCount = 0;
+let whatsappRescheduleRequests = [];
+let whatsappRescheduleRequestsLoading = false;
+let whatsappRescheduleRequestsLoaded = false;
+let whatsappRescheduleRequestsError = '';
+let whatsappInboxConversations = [];
+let whatsappInboxMessages = [];
+let whatsappInboxStaff = [];
+let whatsappInboxAppointments = [];
+let whatsappInboxTemplateAvailability = {};
+let whatsappInboxPatientOptedIn = false;
+let whatsappInboxSendingEnabled = false;
+let whatsappInboxSelectedId = 0;
+let whatsappInboxLoading = false;
+let whatsappInboxQueuedSelectionId = null;
+let whatsappInboxError = '';
+let whatsappInboxFilter = 'open';
 
 async function apiFetch(path, options) {
   const request = { ...(options || {}) };
@@ -325,6 +352,15 @@ async function apiFetch(path, options) {
   if (pathname === '/api/accounting') {
     return fetch('/api/accounting.php', request);
   }
+  if (pathname === '/api/clinic-schedule') {
+    return fetch('/api/clinic-schedule.php', request);
+  }
+  if (pathname === '/api/whatsapp-reschedule-requests') {
+    return fetch('/api/whatsapp-reschedule-requests.php', request);
+  }
+  if (pathname === '/api/whatsapp-inbox') {
+    return fetch('/api/whatsapp-inbox.php', request);
+  }
   if (pathname === '/api/documents') {
     return fetch(`/api/documents.php${query ? `?${query}` : ''}`, request);
   }
@@ -339,6 +375,423 @@ async function apiFetch(path, options) {
     return fetch(`/api/enquiries.php?id=${encodeURIComponent(id)}`, request);
   }
   return res;
+}
+
+function clinicScheduleSnapshot() {
+  const state = {
+    patients: (data.patients || []).map((patient) => ({
+      id: String(patient.id || ''),
+      name: String(patient.name || ''),
+      phone: String(patient.phone || ''),
+      email: String(patient.email || '').trim().toLowerCase()
+    })),
+    appointments: (data.appointments || []).map((appointment) => ({
+      id: String(appointment.id || ''),
+      patientId: String(appointment.patientId || ''),
+      date: String(appointment.date || ''),
+      time: String(appointment.time || ''),
+      status: String(appointment.status || ''),
+      provider: String(appointment.provider || ''),
+      duration: Number(appointment.duration) || 30
+    }))
+  };
+  const byId = (left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+  state.patients.sort(byId);
+  state.appointments.sort(byId);
+  return state;
+}
+
+function clinicSchedulePatientKey(patient) {
+  return JSON.stringify([
+    String(patient.name || '').trim(),
+    String(patient.phone || '').trim(),
+    String(patient.email || '').trim().toLowerCase()
+  ]);
+}
+
+function clinicScheduleAppointmentKey(appointment) {
+  return JSON.stringify([
+    String(appointment.patientId || ''),
+    String(appointment.date || ''),
+    String(appointment.time || ''),
+    String(appointment.status || ''),
+    String(appointment.provider || ''),
+    Number(appointment.duration) || 30
+  ]);
+}
+
+function mergeClinicScheduleIntoLocal(remoteState) {
+  const localSnapshot = clinicScheduleSnapshot();
+  const remotePatients = new Map(remoteState.patients.map((patient) => [patient.id, patient]));
+  const remoteAppointments = new Map(remoteState.appointments.map((appointment) => [appointment.id, appointment]));
+  const localPatients = new Map(data.patients.map((patient) => [String(patient.id), patient]));
+  const localAppointments = new Map(data.appointments.map((appointment) => [String(appointment.id), appointment]));
+  const conflicts = [];
+
+  remoteState.patients.forEach((remotePatient) => {
+    const localPatient = localPatients.get(remotePatient.id);
+    if (localPatient) {
+      if (clinicSchedulePatientKey(localPatient) !== clinicSchedulePatientKey(remotePatient)) {
+        conflicts.push({ type: 'patient', id: remotePatient.id });
+      } else {
+        Object.assign(localPatient, remotePatient);
+      }
+      return;
+    }
+
+    data.patients.push({
+      ...remotePatient,
+      dob: '',
+      lastVisit: '',
+      status: 'Active',
+      notes: ''
+    });
+    data.patientCharts = data.patientCharts || {};
+    if (!data.patientCharts[remotePatient.id]) {
+      data.patientCharts[remotePatient.id] = {
+        medicalHistory: '', allergies: '', medications: '', emergencyContact: '', teeth: {}
+      };
+    }
+  });
+
+  remoteState.appointments.forEach((remoteAppointment) => {
+    const localAppointment = localAppointments.get(remoteAppointment.id);
+    if (localAppointment) {
+      if (clinicScheduleAppointmentKey(localAppointment) !== clinicScheduleAppointmentKey(remoteAppointment)) {
+        conflicts.push({ type: 'appointment', id: remoteAppointment.id });
+      } else {
+        Object.assign(localAppointment, remoteAppointment);
+      }
+      return;
+    }
+
+    data.appointments.push({
+      ...remoteAppointment,
+      procedure: 'Appointment',
+      visitType: 'Clinic',
+      address: '',
+      accessNotes: '',
+      history: []
+    });
+  });
+
+  const localOnlyCount =
+    localSnapshot.patients.filter((patient) => !remotePatients.has(patient.id)).length +
+    localSnapshot.appointments.filter((appointment) => !remoteAppointments.has(appointment.id)).length;
+  return { conflicts, localOnlyCount };
+}
+
+function updateClinicScheduleStatus(status, message) {
+  scheduleSyncStatus = status;
+  scheduleSyncMessage = message;
+  if (activePage === 'settings') {
+    const statusElement = document.querySelector('[data-schedule-sync-message]');
+    if (statusElement) statusElement.textContent = message;
+    if (['stale', 'conflict'].includes(status)) render();
+  }
+}
+
+async function syncClinicScheduleFromServer() {
+  try {
+    const response = await apiFetch('/api/clinic-schedule');
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      throw new Error(payload.error || 'Could not load the shared schedule.');
+    }
+    if (!payload.state) {
+      scheduleSyncRevision = 0;
+      scheduleSyncReady = false;
+      sharedClinicScheduleState = null;
+      lastSharedClinicScheduleJson = '';
+      updateClinicScheduleStatus('import-required', 'Not initialized: export and review backups from each device, then import them here.');
+      return;
+    }
+
+    sharedClinicScheduleState = payload.state;
+    lastSharedClinicScheduleJson = JSON.stringify(payload.state);
+    scheduleSyncRevision = Number(payload.revision) || 0;
+    const merge = mergeClinicScheduleIntoLocal(payload.state);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    render();
+    if (merge.conflicts.length) {
+      scheduleSyncReady = false;
+      scheduleSyncConflictCount = merge.conflicts.length;
+      updateClinicScheduleStatus(
+        'conflict',
+        `${merge.conflicts.length} shared record(s) differ from this browser. Download both copies and review; no conflicting record was overwritten.`
+      );
+      showToast('Shared schedule conflict detected. No conflicting record was overwritten.');
+      return;
+    }
+
+    scheduleSyncReady = staffAccountsLoaded && canWriteAccounting();
+    scheduleSyncConflictCount = 0;
+    updateClinicScheduleStatus(
+      scheduleSyncReady ? 'synced' : 'read-only',
+      `Shared schedule loaded · revision ${scheduleSyncRevision}${payload.updatedAt ? ` · updated ${new Date(payload.updatedAt).toLocaleString()}` : ''}.${scheduleSyncReady ? '' : ' This staff role cannot sync schedule edits.'}`
+    );
+    if (merge.localOnlyCount) queueClinicScheduleSync();
+    queueWhatsAppAppointmentSync();
+  } catch (error) {
+    scheduleSyncReady = false;
+    updateClinicScheduleStatus('error', error.message || 'Could not load the shared schedule.');
+    console.error('Unable to load the shared clinic schedule.', error);
+    showToast(error.message || 'Could not load the shared schedule.');
+  }
+}
+
+function queueClinicScheduleSync() {
+  if (!scheduleSyncReady || !canWriteAccounting() || scheduleSyncStatus === 'conflict') return;
+  if (JSON.stringify(clinicScheduleSnapshot()) === lastSharedClinicScheduleJson) return;
+  if (scheduleSyncInProgress) {
+    scheduleSyncPending = true;
+    return;
+  }
+  window.clearTimeout(scheduleSyncTimer);
+  scheduleSyncTimer = window.setTimeout(() => {
+    void syncClinicScheduleToServer();
+  }, 1200);
+}
+
+async function syncClinicScheduleToServer() {
+  if (!scheduleSyncReady || !canWriteAccounting() || scheduleSyncInProgress) return;
+  scheduleSyncInProgress = true;
+  updateClinicScheduleStatus('syncing', 'Syncing schedule and contact fields…');
+  try {
+    const response = await apiFetch('/api/clinic-schedule', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        action: 'sync',
+        baseRevision: scheduleSyncRevision,
+        state: clinicScheduleSnapshot()
+      })
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      if (response.status === 409) {
+        scheduleSyncReady = false;
+        scheduleSyncConflictCount = 0;
+        updateClinicScheduleStatus('stale', payload.error || 'The shared schedule changed on another device. Refresh it before syncing.');
+      } else {
+        updateClinicScheduleStatus('error', payload.error || 'Could not sync the shared schedule.');
+      }
+      throw new Error(payload.error || 'Could not sync the shared schedule.');
+    }
+
+    scheduleSyncRevision = Number(payload.revision) || scheduleSyncRevision;
+    sharedClinicScheduleState = payload.state;
+    lastSharedClinicScheduleJson = JSON.stringify(payload.state);
+    updateClinicScheduleStatus('synced', `Shared schedule synced · revision ${scheduleSyncRevision}.`);
+  } catch (error) {
+    console.error('Unable to sync the shared clinic schedule.', error);
+    showToast(error.message || 'Could not sync the shared schedule.');
+  } finally {
+    scheduleSyncInProgress = false;
+    if (scheduleSyncPending) {
+      scheduleSyncPending = false;
+      queueClinicScheduleSync();
+    }
+  }
+}
+
+async function resolveClinicScheduleConflicts(choice) {
+  if (!staffAccountsLoaded || !isPracticeOwner() || !sharedClinicScheduleState) {
+    showToast('Only a Practice owner can resolve shared schedule conflicts.');
+    return;
+  }
+  if (!['local', 'shared'].includes(choice) || scheduleSyncConflictCount < 1) {
+    showToast('Refresh the shared schedule and review the conflicts first.');
+    return;
+  }
+
+  const choiceLabel = choice === 'local' ? "this browser's values" : 'the shared schedule values';
+  const confirmed = window.confirm(
+    `You reviewed and downloaded both copies. Use ${choiceLabel} for ${scheduleSyncConflictCount} conflicting record(s)? Non-conflicting records from both copies will be retained.`
+  );
+  if (!confirmed) return;
+
+  const state = clinicScheduleSnapshot();
+  if (choice === 'shared') {
+    const patients = new Map(state.patients.map((patient) => [patient.id, patient]));
+    const appointments = new Map(state.appointments.map((appointment) => [appointment.id, appointment]));
+    sharedClinicScheduleState.patients.forEach((patient) => {
+      if (patients.has(patient.id)) patients.set(patient.id, patient);
+    });
+    sharedClinicScheduleState.appointments.forEach((appointment) => {
+      if (appointments.has(appointment.id)) appointments.set(appointment.id, appointment);
+    });
+    state.patients = [...patients.values()];
+    state.appointments = [...appointments.values()];
+  }
+
+  try {
+    const response = await apiFetch('/api/clinic-schedule', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        action: 'resolve',
+        baseRevision: scheduleSyncRevision,
+        confirmResolution: true,
+        state
+      })
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      if (response.status === 409) {
+        scheduleSyncReady = false;
+        scheduleSyncConflictCount = 0;
+        updateClinicScheduleStatus('stale', payload.error || 'The shared schedule changed again. Refresh and review it before resolving.');
+      }
+      throw new Error(payload.error || 'Could not resolve shared schedule conflicts.');
+    }
+
+    sharedClinicScheduleState = payload.state;
+    lastSharedClinicScheduleJson = JSON.stringify(payload.state);
+    scheduleSyncRevision = Number(payload.revision) || scheduleSyncRevision;
+    payload.state.patients.forEach((patient) => {
+      const local = data.patients.find((item) => String(item.id) === patient.id);
+      if (local) Object.assign(local, patient);
+    });
+    payload.state.appointments.forEach((appointment) => {
+      const local = data.appointments.find((item) => String(item.id) === appointment.id);
+      if (local) Object.assign(local, appointment);
+    });
+    const merge = mergeClinicScheduleIntoLocal(payload.state);
+    if (merge.conflicts.length) {
+      scheduleSyncReady = false;
+      scheduleSyncConflictCount = merge.conflicts.length;
+      updateClinicScheduleStatus('conflict', 'Some records still differ. Download both copies and review them again.');
+      showToast('Some conflicts remain after resolution.');
+      return;
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    scheduleSyncConflictCount = 0;
+    scheduleSyncReady = staffAccountsLoaded && canWriteAccounting();
+    updateClinicScheduleStatus('synced', `Conflicts resolved · shared schedule revision ${scheduleSyncRevision}.`);
+    queueWhatsAppAppointmentSync();
+    render();
+    showToast('Shared schedule conflicts resolved.');
+  } catch (error) {
+    console.error('Unable to resolve shared clinic schedule conflicts.', error);
+    showToast(error.message || 'Could not resolve shared schedule conflicts.');
+  }
+}
+
+function downloadClinicScheduleBackup(state, suffix) {
+  const backup = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    state
+  };
+  const file = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `meba-schedule-${suffix}-${dateKey(today)}.json`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function importClinicScheduleBackups() {
+  const input = document.getElementById('clinic-schedule-backup-files');
+  const files = input ? Array.from(input.files || []) : [];
+  if (!files.length) {
+    showToast('Choose backup files from the other clinic devices first.');
+    return;
+  }
+
+  try {
+    const backups = [{ version: 1, state: clinicScheduleSnapshot() }];
+    for (const file of files) {
+      if (file.size > 5 * 1024 * 1024) throw new Error(`${file.name} is larger than the 5 MB per-file limit.`);
+      let backup;
+      try {
+        backup = JSON.parse(await file.text());
+      } catch {
+        throw new Error(`${file.name} is not valid JSON.`);
+      }
+      if (!backup || backup.version !== 1 || !backup.state) {
+        throw new Error(`${file.name} is not a MEBA schedule backup.`);
+      }
+      if (!Array.isArray(backup.state.patients) || !Array.isArray(backup.state.appointments)) {
+        throw new Error(`${file.name} does not contain a valid schedule.`);
+      }
+      backups.push({
+        version: 1,
+        state: {
+          patients: backup.state.patients.map((patient) => ({
+            id: String(patient.id || ''),
+            name: String(patient.name || ''),
+            phone: String(patient.phone || ''),
+            email: String(patient.email || '')
+          })),
+          appointments: backup.state.appointments.map((appointment) => ({
+            id: String(appointment.id || ''),
+            patientId: String(appointment.patientId || ''),
+            date: String(appointment.date || ''),
+            time: String(appointment.time || ''),
+            status: String(appointment.status || ''),
+            provider: String(appointment.provider || ''),
+            duration: Number(appointment.duration)
+          }))
+        }
+      });
+    }
+    if (backups.length > 50) throw new Error('Import at most 49 backup files at a time.');
+
+    const sendImport = async (confirmPossibleDuplicates) => {
+      const response = await apiFetch('/api/clinic-schedule', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'import',
+          backups,
+          confirmPossibleDuplicates
+        })
+      });
+      const payload = await response.json();
+      return { response, payload };
+    };
+
+    let result = await sendImport(false);
+    if (result.response.status === 409 && result.payload.requiresReview) {
+      const duplicates = result.payload.possibleDuplicates || {};
+      const confirmed = window.confirm(
+        `Review found possible duplicates: ${Number(duplicates.patients) || 0} patient contact match(es) and ${Number(duplicates.appointments) || 0} appointment match(es). Import keeps these separate; it does not merge them. Continue only if you reviewed the backups.`
+      );
+      if (!confirmed) return;
+      result = await sendImport(true);
+    }
+    if (!result.response.ok || !result.payload.ok) {
+      throw new Error(result.payload.error || 'Could not import schedule backups.');
+    }
+
+    sharedClinicScheduleState = result.payload.state;
+    lastSharedClinicScheduleJson = JSON.stringify(result.payload.state);
+    scheduleSyncRevision = Number(result.payload.revision) || 0;
+    const merge = mergeClinicScheduleIntoLocal(result.payload.state);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    if (merge.conflicts.length) {
+      scheduleSyncReady = false;
+      updateClinicScheduleStatus('conflict', 'The import succeeded, but this browser has conflicting local edits. Download both copies and review them.');
+      showToast('Import succeeded, but local edits need review before sync.');
+      return;
+    }
+
+    scheduleSyncReady = true;
+    updateClinicScheduleStatus(
+      'synced',
+      `Import complete · ${result.payload.state.patients.length} contacts and ${result.payload.state.appointments.length} appointments in the shared schedule.`
+    );
+    input.value = '';
+    queueWhatsAppAppointmentSync();
+    render();
+    showToast('Reviewed backups imported to the shared schedule.');
+  } catch (error) {
+    console.error('Unable to import clinic schedule backups.', error);
+    showToast(error.message || 'Could not import schedule backups.');
+  }
 }
 
 async function syncEnquiriesFromServer(silent = true) {
@@ -489,6 +942,7 @@ function saveData(syncScope = '') {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     if (syncScope) void syncAccountingToServer(syncScope);
+    queueClinicScheduleSync();
     queueWhatsAppAppointmentSync();
     return true;
   } catch (error) {
@@ -803,8 +1257,21 @@ function appointmentsPage() {
   const enquiryBanner = newEnquiryCount
     ? `<div class="enquiry-banner"><span><strong>${newEnquiryCount} new website appointment request${newEnquiryCount === 1 ? '' : 's'}</strong> received from the public clinic site.</span><button type="button" class="button button-small button-primary" data-page="enquiries">Review &amp; book →</button></div>`
     : '';
+  const rescheduleRequestsPanel = canWriteAccounting()
+    ? `<section class="panel whatsapp-reschedule-panel">
+        <div class="panel-header"><div><h2>Patient reschedule requests</h2><p>Contact the patient, update the schedule if needed, then mark the request handled.</p></div><button type="button" class="button button-small" data-refresh-whatsapp-reschedule-requests ${whatsappRescheduleRequestsLoading ? 'disabled' : ''}>↻ Refresh</button></div>
+        ${whatsappRescheduleRequestsError ? `<p class="form-error">${safe(whatsappRescheduleRequestsError)}</p>` : ''}
+        ${whatsappRescheduleRequestsLoading && !whatsappRescheduleRequestsLoaded ? '<div class="empty-state">Loading reschedule requests…</div>' : ''}
+        ${whatsappRescheduleRequestsLoaded && !whatsappRescheduleRequestsError && whatsappRescheduleRequests.length === 0 ? '<div class="empty-state">No pending patient reschedule requests.</div>' : ''}
+        ${whatsappRescheduleRequests.map((request) => {
+          const appointmentExists = data.appointments.some((appointment) => String(appointment.id) === String(request.appointmentId));
+          return `<div class="recall-row"><span class="patient-avatar" aria-hidden="true">↻</span><div class="recall-person"><strong>${safe(request.patientName || 'Patient')}</strong><small>${safe(request.patientPhone)} · Received ${safe(request.requestedAt)}</small><small>Current appointment: ${safe(request.originalAppointmentAt)}</small></div><div class="table-actions"><button type="button" class="table-action" data-reschedule-appointment="${safe(request.appointmentId)}" ${appointmentExists ? '' : 'disabled'}>Open appointment</button><button type="button" class="table-action" data-complete-whatsapp-reschedule="${safe(request.id)}">Mark handled</button></div></div>`;
+        }).join('')}
+      </section>`
+    : '';
   return `${pageHeading('SCHEDULE', 'Schedule', 'View visits by date, update statuses, or make changes.', '<button class="button button-primary" data-action="add-appointment">＋ Book appointment</button>')}
     ${enquiryBanner}
+    ${rescheduleRequestsPanel}
     <div class="summary-strip"><span><strong>${matches.length}</strong> appointments shown</span><span><strong>${data.appointments.filter((a) => a.date === dateKey(today) && a.status !== 'Cancelled' && a.status !== 'Postponed').length}</strong> today</span></div>
     <div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input id="page-search" type="search" aria-label="Search appointments" placeholder="Search patient, address, procedure or provider…" value="${safe(searchQuery)}"></label><select class="select-control" id="status-filter" aria-label="Filter by status"><option>All statuses</option>${['Confirmed', 'Checked in', 'Pending', 'Postponed', 'Completed', 'Cancelled', 'No-show'].map((status) => `<option ${appointmentStatus === status ? 'selected' : ''}>${status}</option>`).join('')}</select><select class="select-control" id="patient-filter" aria-label="Filter by patient"><option value="All patients">All patients</option>${data.patients.map((p) => `<option value="${safe(p.id)}" ${patientFilter === p.id ? 'selected' : ''}>${safe(p.name)}</option>`).join('')}</select></div>
     ${controls}${viewContent}`;
@@ -1827,18 +2294,240 @@ function teamPage() {
     'Front desk': 'Appointments, billing, operational expenses & goal payments'
   };
   const currentOp = activeOperator();
-  const rows = data.staff.map((member) => `<tr><td><span class="table-primary">${safe(member.name)}</span><div class="table-sub">${safe(member.username)} · ${safe(member.email)}</div></td><td>${safe(member.role)}</td><td>${safe(permissions[member.role] || 'Custom role')}</td><td>${member.active ? statusBadge(member.id === currentOp.id ? 'Signed in' : 'Active') : statusBadge('Disabled')}</td></tr>`).join('');
+  const canManageWhatsApp = staffAccountsLoaded && currentOp.role === 'Practice owner';
+  const rows = data.staff.map((member) => {
+    const whatsappStatus = member.whatsappConfigured ? 'Ready' : member.whatsappOptedIn ? 'Number missing' : 'Opt-in needed';
+    const inboxAction = canManageWhatsApp
+      ? `<button class="button button-small" type="button" data-action="edit-staff-whatsapp" data-staff-id="${safe(member.id)}">Configure access</button>`
+      : '';
+    return `<tr><td><span class="table-primary">${safe(member.name)}</span><div class="table-sub">${safe(member.username)} · ${safe(member.email)}</div></td><td>${safe(member.role)}</td><td>${safe(permissions[member.role] || 'Custom role')}</td><td>${member.active ? statusBadge(member.id === currentOp.id ? 'Signed in' : 'Active') : statusBadge('Disabled')}</td><td>${safe(whatsappStatus)}</td><td>${member.whatsappInboxEnabled ? statusBadge('Enabled') : statusBadge('Not enabled')} ${inboxAction}</td></tr>`;
+  }).join('');
   const teamTabs = `<div class="chart-tabs team-tabs" role="tablist" aria-label="Team and access views">
     <button role="tab" class="chart-tab ${teamView === 'directory' ? 'active' : ''}" aria-selected="${teamView === 'directory'}" data-team-view="directory">Team directory</button>
     <button role="tab" class="chart-tab ${teamView === 'roles' ? 'active' : ''}" aria-selected="${teamView === 'roles'}" data-team-view="roles">Role overview</button>
   </div>`;
   const teamContent = teamView === 'directory'
-    ? `<div class="table-wrap"><table><thead><tr><th>TEAM MEMBER</th><th>ROLE</th><th>ACCESS BOUNDARIES</th><th>ACTIVE OPERATOR</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    ? `<div class="table-wrap"><table><thead><tr><th>TEAM MEMBER</th><th>ROLE</th><th>ACCESS BOUNDARIES</th><th>ACTIVE OPERATOR</th><th>WHATSAPP ALERTS</th><th>SHARED INBOX</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : `<section class="panel access-panel"><div class="panel-header"><div><h2>Role overview</h2><p>Enforced access levels for Accounting &amp; clinic workflows</p></div></div><div class="role-grid"><article><strong>Practice owner</strong><span>Full financial controls: expenses, category budgets, starting balances, tax/commission rates, and goal deletions.</span></article><article><strong>Front desk</strong><span>Scheduling, patient billing, operational expenses, recurring bills, and goal contributions.</span></article><article><strong>Clinical providers</strong><span>Appointments and assigned patient chart documentation (read-only view of Accounting).</span></article></div></section>`;
   const addButton = currentOp.role === 'Practice owner' ? '<button class="button button-primary" data-action="invite-staff">＋ Add staff account</button>' : '';
   return `${pageHeading('PRACTICE ADMINISTRATION', 'Team & access', 'Staff accounts and server-enforced role permissions.', addButton)}
     ${teamTabs}${teamContent}
-    <p class="demo-warning">Staff sign in with individual accounts. Role permissions are checked by the server for protected clinic data.</p>`;
+    <p class="demo-warning">Staff sign in with individual accounts. WhatsApp alerts require each recipient’s explicit opt-in. The owner separately grants shared-inbox access; patient replies are sent from the clinic number.</p>`;
+}
+
+function canAccessWhatsAppInbox() {
+  const operator = activeOperator();
+  return operator.role === 'Practice owner' || (
+    staffAccountsLoaded && data.staff.some((member) =>
+      String(member.id) === String(operator.id) && member.active && member.whatsappInboxEnabled
+    )
+  );
+}
+
+function canManageWhatsAppInbox() {
+  return ['Practice owner', 'Front desk'].includes(activeOperator().role);
+}
+
+async function loadWhatsAppInbox(selectedId = whatsappInboxSelectedId, silent = false) {
+  if (!canAccessWhatsAppInbox()) return;
+  if (whatsappInboxLoading) {
+    whatsappInboxQueuedSelectionId = selectedId;
+    return;
+  }
+  whatsappInboxLoading = true;
+  try {
+    const query = selectedId ? `?conversationId=${encodeURIComponent(selectedId)}` : '';
+    const response = await apiFetch(`/api/whatsapp-inbox${query}`);
+    const payload = await response.json();
+    if (!response.ok || !payload.ok || !Array.isArray(payload.conversations)) {
+      if (response.status === 401 || response.status === 403) {
+        whatsappInboxConversations = [];
+        whatsappInboxMessages = [];
+        whatsappInboxStaff = [];
+        whatsappInboxSendingEnabled = false;
+        whatsappInboxSelectedId = 0;
+      }
+      throw new Error(payload.error || 'The WhatsApp inbox could not be loaded.');
+    }
+    whatsappInboxConversations = payload.conversations;
+    whatsappInboxMessages = Array.isArray(payload.messages) ? payload.messages : [];
+    whatsappInboxStaff = Array.isArray(payload.staff) ? payload.staff : [];
+    whatsappInboxAppointments = Array.isArray(payload.appointments) ? payload.appointments : [];
+    whatsappInboxTemplateAvailability = payload.templateAvailability && typeof payload.templateAvailability === 'object'
+      ? payload.templateAvailability
+      : {};
+    whatsappInboxPatientOptedIn = payload.patientOptedIn === true;
+    whatsappInboxSendingEnabled = payload.sendingEnabled === true;
+    whatsappInboxSelectedId = selectedId && payload.conversations.some((item) => Number(item.id) === Number(selectedId))
+      ? Number(selectedId)
+      : 0;
+    whatsappInboxError = '';
+  } catch (error) {
+    whatsappInboxError = error.message || 'The WhatsApp inbox could not be loaded.';
+    if (!silent) showToast(whatsappInboxError);
+  } finally {
+    whatsappInboxLoading = false;
+    if (activePage === 'whatsapp-inbox') render();
+    if (whatsappInboxQueuedSelectionId !== null) {
+      const queuedId = whatsappInboxQueuedSelectionId;
+      whatsappInboxQueuedSelectionId = null;
+      void loadWhatsAppInbox(queuedId, true);
+    }
+  }
+}
+
+function syncWhatsAppTemplateFields() {
+  const form = document.getElementById('whatsapp-inbox-template-form');
+  if (!form) return;
+  const templateKey = String(new FormData(form).get('template') || '');
+  form.querySelectorAll('[data-template-fields]').forEach((section) => {
+    section.hidden = section.dataset.templateFields !== templateKey;
+  });
+  ['proposedDate', 'proposedTime'].forEach((name) => {
+    const field = form.elements.namedItem(name);
+    if (field) field.required = templateKey === 'time_proposal';
+  });
+  [
+    ['availabilityVerified', 'time_proposal'],
+    ['patientAgreed', 'reschedule_confirmation'],
+    ['scheduleUpdated', 'reschedule_confirmation'],
+    ['cancellationConfirmed', 'cancellation_confirmation'],
+    ['scheduleConfirmed', 'booking_confirmation']
+  ].forEach(([name, requiredFor]) => {
+    const field = form.elements.namedItem(name);
+    if (field) field.required = templateKey === requiredFor;
+  });
+  const appointmentSelect = form.elements.namedItem('appointmentId');
+  if (appointmentSelect) {
+    const expectedStatus = templateKey === 'cancellation_confirmation' ? 'Cancelled' : 'Confirmed';
+    [...appointmentSelect.options].forEach((option) => {
+      option.hidden = option.value !== '' && option.dataset.status !== expectedStatus;
+    });
+    if (appointmentSelect.selectedOptions[0]?.dataset.status
+      && appointmentSelect.selectedOptions[0].dataset.status !== expectedStatus) {
+      appointmentSelect.value = '';
+    }
+  }
+}
+
+function whatsappInboxPage() {
+  if (!canAccessWhatsAppInbox()) {
+    return `${pageHeading('MESSAGES', 'Shared WhatsApp inbox', 'The Practice owner controls which staff accounts can respond.')}
+      <section class="panel"><p>Your account has not been enabled for the shared WhatsApp inbox.</p></section>`;
+  }
+  const current = whatsappInboxConversations.find((item) => Number(item.id) === Number(whatsappInboxSelectedId));
+  const visible = whatsappInboxConversations.filter((item) =>
+    whatsappInboxFilter === 'all' ||
+    (whatsappInboxFilter === 'open' && item.status === 'open') ||
+    (whatsappInboxFilter === 'closed' && item.status === 'closed') ||
+    (whatsappInboxFilter === 'mine' && Number(item.assignedStaffId) === Number(activeOperator().id))
+  );
+  const conversations = visible.length
+    ? visible.map((item) => `<button type="button" class="inbox-conversation ${Number(item.id) === Number(whatsappInboxSelectedId) ? 'active' : ''}" data-inbox-conversation="${safe(item.id)}">
+        <span class="inbox-conversation-head"><strong>${safe(item.contactName || item.phone)}</strong><time>${safe(new Date(item.lastMessageAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}</time></span>
+        <span class="inbox-conversation-phone">${safe(item.phone)}</span>
+        <span class="inbox-conversation-preview">${safe(item.lastMessagePreview || 'No message preview')}</span>
+        <span class="inbox-conversation-meta">${item.status === 'closed' ? 'Closed' : 'Open'} · ${safe(item.assignedStaffName || 'Unassigned')}</span>
+      </button>`).join('')
+    : '<p class="inbox-empty">No conversations in this view.</p>';
+  const windowOpen = current && Date.parse(current.serviceWindowExpiresAt || '') > Date.now();
+  const assignedToOther = current && current.assignedStaffId && Number(current.assignedStaffId) !== Number(activeOperator().id);
+  const canReply = current && current.status === 'open' && windowOpen && !assignedToOther && whatsappInboxSendingEnabled;
+  const replyStatusMessage = !whatsappInboxSendingEnabled
+    ? 'WhatsApp sending is disabled or not fully configured on the server.'
+    : !windowOpen
+      ? 'The 24-hour customer-service window has expired. An approved WhatsApp template is required to restart messaging.'
+      : current?.status !== 'open'
+        ? 'This conversation is closed. Reopen it before sending a reply.'
+        : assignedToOther
+            ? `This conversation is assigned to ${safe(current.assignedStaffName)}. Reassign it before replying.`
+          : 'WhatsApp customer-service window is open. Custom replies can be sent.';
+  const messages = whatsappInboxMessages.map((message) => `<article class="inbox-message ${message.direction === 'outbound' ? 'outbound' : 'inbound'}">
+      <div class="inbox-message-body">${safe(message.body)}</div>
+      <div class="inbox-message-meta">${safe(new Date(message.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${message.direction === 'outbound' ? ` · ${safe(message.status)}${message.error ? ` · ${safe(message.error)}` : ''}` : ''}</div>
+    </article>`).join('');
+  const assigneeOptions = whatsappInboxStaff.map((member) =>
+    `<option value="${safe(member.id)}" ${current && Number(current.assignedStaffId) === Number(member.id) ? 'selected' : ''}>${safe(member.name)} · ${safe(member.role)}</option>`
+  ).join('');
+  const templateLabels = {
+    time_proposal: 'Offer a staff-checked time',
+    reschedule_confirmation: 'Confirm an agreed reschedule',
+    cancellation_confirmation: 'Confirm a cancellation',
+    booking_confirmation: 'Confirm a new booking'
+  };
+  const availableTemplates = Object.entries(templateLabels).filter(([key]) => whatsappInboxTemplateAvailability[key] === true);
+  const templateOptions = availableTemplates.map(([key, label]) => `<option value="${safe(key)}">${safe(label)}</option>`).join('');
+  const appointmentOptions = whatsappInboxAppointments.map((appointment) =>
+    `<option value="${safe(appointment.id)}" data-status="${safe(appointment.status)}">${safe(appointment.label)}</option>`
+  ).join('');
+  const canSendTemplate = current && current.status === 'open' && !assignedToOther
+    && whatsappInboxSendingEnabled && whatsappInboxPatientOptedIn;
+  const templatePanel = current
+    ? `<section class="inbox-template-panel" aria-labelledby="inbox-template-heading">
+        <h3 id="inbox-template-heading">Appointment update</h3>
+        <p>Use only a Meta-approved template after the schedule and any required patient agreement are confirmed. Staff must verify availability; the system never books or changes an appointment.</p>
+        ${!whatsappInboxPatientOptedIn ? '<p class="inbox-template-warning" role="status">No recorded WhatsApp opt-in for this patient. Template sends are blocked.</p>' : ''}
+        ${whatsappInboxPatientOptedIn && !whatsappInboxSendingEnabled ? '<p class="inbox-template-warning" role="status">WhatsApp sending is disabled or not fully configured on the server.</p>' : ''}
+        ${!availableTemplates.length ? '<p class="inbox-template-warning" role="status">No appointment-update template is configured. Add its exact name to the private server config only after Meta approves it.</p>' : ''}
+        ${availableTemplates.length && !whatsappInboxAppointments.length ? '<p class="inbox-template-warning" role="status">No synced appointment is available for this patient. Sync and verify the schedule first.</p>' : ''}
+        ${availableTemplates.length && whatsappInboxAppointments.length ? `<form id="whatsapp-inbox-template-form" class="inbox-template-form">
+          <label for="whatsapp-inbox-template">Update type</label>
+          <select id="whatsapp-inbox-template" name="template" required ${canSendTemplate ? '' : 'disabled'}><option value="" selected disabled>Choose an update type</option>${templateOptions}</select>
+          <label for="whatsapp-inbox-appointment">Patient appointment</label>
+          <select id="whatsapp-inbox-appointment" name="appointmentId" required ${canSendTemplate ? '' : 'disabled'}><option value="" selected disabled>Choose an appointment</option>${appointmentOptions}</select>
+          <div data-template-fields="time_proposal" hidden>
+            <label for="whatsapp-proposed-date">Proposed date (clinic local time)</label>
+            <input id="whatsapp-proposed-date" name="proposedDate" type="date">
+            <label for="whatsapp-proposed-time">Proposed time</label>
+            <input id="whatsapp-proposed-time" name="proposedTime" type="time">
+            <label class="inbox-template-check"><input name="availabilityVerified" type="checkbox"> I personally checked the doctor’s availability. This proposal does not reserve or change the current appointment.</label>
+          </div>
+          <div data-template-fields="reschedule_confirmation" hidden>
+            <label class="inbox-template-check"><input name="patientAgreed" type="checkbox"> The patient agreed to this new time.</label>
+            <label class="inbox-template-check"><input name="scheduleUpdated" type="checkbox"> Staff have already updated and synced the schedule.</label>
+          </div>
+          <div data-template-fields="cancellation_confirmation" hidden>
+            <label class="inbox-template-check"><input name="cancellationConfirmed" type="checkbox"> Staff have confirmed the cancellation and synced the schedule.</label>
+          </div>
+          <div data-template-fields="booking_confirmation" hidden>
+            <label class="inbox-template-check"><input name="scheduleConfirmed" type="checkbox"> Staff have confirmed and synced this booking.</label>
+          </div>
+          <button class="button button-primary" type="submit" ${canSendTemplate ? '' : 'disabled'}>Send appointment update</button>
+        </form>` : ''}
+      </section>`
+    : '';
+  const thread = current
+    ? `<div class="inbox-thread-heading">
+        <div><h2>${safe(current.contactName || current.phone)}</h2><p>${safe(current.phone)} · ${current.humanHandling ? 'Human handling' : 'Automation available'}${current.intent ? ` · Request: ${safe(current.intent.replace(/_/g, ' '))}` : ''}</p></div>
+        ${current.status === 'open'
+          ? '<button class="button button-small" type="button" data-inbox-status="close">Close conversation</button>'
+          : '<button class="button button-small" type="button" data-inbox-status="reopen">Reopen</button>'}
+      </div>
+      ${canManageWhatsAppInbox() ? `<label class="inbox-assignment">Assigned responder
+        <select data-inbox-assignment="${safe(current.id)}">
+          <option value="">Unassigned</option>${assigneeOptions}
+        </select>
+      </label>` : `<p class="inbox-assigned-note">Assigned to ${safe(current.assignedStaffName || 'you')}</p>`}
+      <div class="inbox-window-note ${canReply ? 'is-open' : 'is-closed'}" role="status">${replyStatusMessage}</div>
+      <div class="inbox-message-list" aria-label="Conversation messages">${messages || '<p class="inbox-empty">No messages yet.</p>'}</div>
+      <form class="inbox-reply-form" id="whatsapp-inbox-reply">
+        <label for="whatsapp-inbox-text">Reply as MEBA Dental Clinic</label>
+        <textarea id="whatsapp-inbox-text" name="text" rows="3" maxlength="4000" placeholder="Write a patient reply…" ${canReply ? '' : 'disabled'}></textarea>
+        <div><small>${assignedToOther ? `Reassign from ${safe(current.assignedStaffName)} before replying.` : 'Patients see the clinic number, not your personal number.'}</small><button class="button button-primary" type="submit" ${canReply ? '' : 'disabled'}>Send reply</button></div>
+      </form>`
+    : `<div class="inbox-thread-empty">${whatsappInboxError ? safe(whatsappInboxError) : 'Choose a conversation to view messages.'}</div>`;
+  return `${pageHeading('MESSAGES', 'Shared WhatsApp inbox', 'Staff reply through the clinic’s WhatsApp number; patient messages stay with the clinic.', '<button class="button" type="button" data-inbox-refresh>Refresh</button>')}
+    <div class="inbox-filters" role="group" aria-label="Conversation filters">
+      ${[['open', 'Open'], ['mine', 'Assigned to me'], ['all', 'All'], ['closed', 'Closed']].map(([value, label]) =>
+        `<button type="button" class="inbox-filter ${whatsappInboxFilter === value ? 'active' : ''}" data-inbox-filter="${value}">${label}</button>`
+      ).join('')}
+    </div>
+    ${whatsappInboxError ? `<p class="inbox-error" role="alert">${safe(whatsappInboxError)}</p>` : ''}
+    <div class="whatsapp-inbox-layout">
+      <aside class="inbox-conversation-list" aria-label="Conversations">${conversations}</aside>
+      <section class="inbox-thread" aria-label="Selected conversation">${thread}${templatePanel}</section>
+    </div>
+    <p class="inbox-privacy-note">Incoming WhatsApp messages and replies are stored on the clinic server. The inbox does not download media attachments. Sending requires server-side Meta setup and the 24-hour customer-service window.</p>`;
 }
 
 function buildReportBuckets(period, endDate) {
@@ -2099,6 +2788,7 @@ async function syncStaffFromServer() {
       throw new Error(payload.error || 'Could not load staff accounts.');
     }
     data.staff = payload.staff;
+    staffAccountsLoaded = true;
     render();
   } catch (error) {
     console.error('Unable to load staff accounts.', error);
@@ -2122,7 +2812,9 @@ async function syncWhatsAppAppointments() {
       id: appointment.id,
       date: appointment.date,
       time: appointment.time,
+      patientName: patient?.name || '',
       phone: patient?.phone || '',
+      provider: appointment.provider || '',
       status: appointment.status,
       consentEventId: appointment.reminderConsentEventId || ''
     };
@@ -2142,6 +2834,50 @@ async function syncWhatsAppAppointments() {
   } catch (error) {
     console.error('Unable to sync WhatsApp reminder appointments.', error);
     showToast(error.message || 'Appointment reminders could not be synchronized.');
+  }
+}
+
+async function loadWhatsAppRescheduleRequests(silent) {
+  if (!canWriteAccounting() || whatsappRescheduleRequestsLoading) return;
+  whatsappRescheduleRequestsLoading = true;
+  whatsappRescheduleRequestsError = '';
+  try {
+    const response = await apiFetch('/api/whatsapp-reschedule-requests');
+    const payload = await response.json();
+    if (!response.ok || !payload.ok || !Array.isArray(payload.requests)) {
+      throw new Error(payload.error || 'Could not load patient reschedule requests.');
+    }
+    whatsappRescheduleRequests = payload.requests;
+    whatsappRescheduleRequestsLoaded = true;
+  } catch (error) {
+    whatsappRescheduleRequestsError = error.message || 'Could not load patient reschedule requests.';
+    console.error('Unable to load WhatsApp reschedule requests.', error);
+    if (!silent) showToast(whatsappRescheduleRequestsError);
+  } finally {
+    whatsappRescheduleRequestsLoading = false;
+    if (activePage === 'appointments') render();
+  }
+}
+
+async function markWhatsAppRescheduleRequestHandled(id) {
+  if (!window.confirm('Mark this request handled only after the front desk has contacted the patient and updated the schedule if needed?')) {
+    return;
+  }
+  try {
+    const response = await apiFetch('/api/whatsapp-reschedule-requests', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id })
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      throw new Error(payload.error || 'Could not update the reschedule request.');
+    }
+    showToast('Reschedule request marked handled.');
+    await loadWhatsAppRescheduleRequests(true);
+  } catch (error) {
+    console.error('Unable to update WhatsApp reschedule request.', error);
+    showToast(error.message || 'Could not update the reschedule request.');
   }
 }
 
@@ -3457,10 +4193,31 @@ function settingsPage() {
         </div>
         <p class="profile-storage-note">MEBA Dental Clinic · Golden Flower Building, Jowai, Meghalaya 793150.</p>
       </section>
-    </div>`;
+    </div>
+    <section class="panel settings-panel schedule-migration-panel">
+      <div class="panel-header"><div><h2>Shared schedule &amp; device backups</h2><p data-schedule-sync-message>${safe(scheduleSyncMessage)}</p></div></div>
+      <p class="table-sub">Shared fields: patient name, phone, email, appointment date/time, status, provider, and duration. Clinical notes, charts, prescriptions, imaging, procedure details, home addresses, and access notes are not included.</p>
+      <div class="table-actions">
+        <button class="button" type="button" data-action="export-local-schedule">Download this browser's backup</button>
+        <button class="button" type="button" data-action="export-shared-schedule" ${sharedClinicScheduleState ? '' : 'disabled'}>Download shared schedule</button>
+        ${scheduleSyncStatus === 'stale' ? '<button class="button" type="button" data-action="refresh-shared-schedule">Refresh shared schedule</button>' : ''}
+      </div>
+      ${scheduleSyncConflictCount > 0 && staffAccountsLoaded && isPracticeOwner() ? `<div class="table-actions">
+        <button class="button" type="button" data-action="resolve-schedule-conflicts" data-choice="local">Use this browser's values</button>
+        <button class="button" type="button" data-action="resolve-schedule-conflicts" data-choice="shared">Keep shared values</button>
+      </div>` : ''}
+      <label class="settings-row" for="clinic-schedule-backup-files">
+        <span><strong>Backups from other devices</strong><small>Select reviewed MEBA schedule JSON backups. This browser's current schedule is included automatically.</small></span>
+        <input id="clinic-schedule-backup-files" type="file" accept=".json,application/json" multiple>
+      </label>
+      <div class="table-actions">
+        <button class="button button-primary" type="button" data-action="import-schedule-backups" ${staffAccountsLoaded && isPracticeOwner() ? '' : 'disabled'}>Review &amp; import backups</button>
+      </div>
+      <small class="table-sub">Only a Practice owner can import. Import adds records and never deletes existing server records. Possible duplicate contacts or appointments require explicit review before import.</small>
+    </section>`;
 }
 
-const pages = { overview: overviewPage, appointments: appointmentsPage, enquiries: enquiriesPage, patients: patientsPage, chart: patientChartPage, treatments: treatmentsPage, prescriptions: prescriptionsPage, billing: billingPage, 'billing-patient': billingPatientPage, accounting: accountingPage, inventory: inventoryPage, 'inventory-item': inventoryItemPage, documents: documentsPage, reports: reportsPage, team: teamPage, profile: profilePage, settings: settingsPage };
+const pages = { overview: overviewPage, appointments: appointmentsPage, enquiries: enquiriesPage, patients: patientsPage, chart: patientChartPage, treatments: treatmentsPage, prescriptions: prescriptionsPage, billing: billingPage, 'billing-patient': billingPatientPage, accounting: accountingPage, inventory: inventoryPage, 'inventory-item': inventoryItemPage, documents: documentsPage, reports: reportsPage, 'whatsapp-inbox': whatsappInboxPage, team: teamPage, profile: profilePage, settings: settingsPage };
 function updateAccountSummary() {
   const operator = activeOperator();
   const name = document.querySelector('[data-account-name]');
@@ -3493,7 +4250,11 @@ function renderProfileImagePreview() {
 }
 
 function render() {
+  const inboxAllowed = canAccessWhatsAppInbox();
+  document.querySelectorAll('[data-page="whatsapp-inbox"]').forEach((item) => { item.hidden = !inboxAllowed; });
+  if (!inboxAllowed && activePage === 'whatsapp-inbox') activePage = 'overview';
   document.getElementById('page-content').innerHTML = pages[activePage]();
+  if (activePage === 'whatsapp-inbox') syncWhatsAppTemplateFields();
   updateAccountSummary();
   const billingReminder = document.querySelector('.billing-notification');
   if (billingReminder) billingReminder.hidden = !preferences.billingReminders;
@@ -3738,7 +4499,7 @@ function appointmentFields(appointment = {}, options = {}) {
     field('address', 'Home visit address', 'text', { full: true, value: appointment.address || '', placeholder: 'Enter the visit address', hidden: visitType !== 'Home visit', required: visitType === 'Home visit' }) +
     field('accessNotes', 'Entry / parking instructions', 'textarea', { full: true, value: appointment.accessNotes || '', placeholder: 'Optional access or parking details', hidden: visitType !== 'Home visit', required: false }) +
     (options.editing ? field('scheduleReason', 'Reason for date/time change', 'select', { full: true, hidden: true, required: false, options: scheduleReasonOptions() }) : '') +
-    '<div class="field full"><label for="field-whatsappConsent"><input id="field-whatsappConsent" name="whatsappConsent" type="checkbox" value="1"> I confirm the patient agreed to receive WhatsApp appointment reminders. They can reply STOP at any time.</label><p class="field-help">Only appointment date and time are sent; no procedure or clinical details are included.</p></div>' +
+    '<div class="field full"><label class="field-checkbox-label" for="field-whatsappConsent"><input id="field-whatsappConsent" name="whatsappConsent" type="checkbox" value="1"><span>I confirm the patient agreed to receive WhatsApp appointment reminders. They can reply STOP at any time.</span></label><p class="field-help">Only appointment date and time are sent; no procedure or clinical details are included.</p></div>' +
     '<p class="field-help full">Home visits reserve a fixed 30-minute travel buffer before and after the appointment for the same provider. No map or route calculation is used.</p>';
 }
 
@@ -4090,7 +4851,24 @@ function openModal(mode, recordId = '') {
       field('email', 'Work email', 'email') +
       field('username', 'Username', 'text', { autocomplete: 'username', minlength: 3, maxlength: 80 }) +
       field('password', 'Temporary password (8+ characters)', 'password', { autocomplete: 'new-password', minlength: 8, maxlength: 200 }) +
-      field('role', 'Role', 'select', { options: ['Dentist', 'Dental hygienist', 'Front desk', 'Practice owner'].map((value) => ({ value, label: value })) });
+      field('role', 'Role', 'select', { options: ['Dentist', 'Dental hygienist', 'Front desk', 'Practice owner'].map((value) => ({ value, label: value })) }) +
+      field('whatsappPhone', 'WhatsApp number (optional)', 'tel', { full: true, required: false, placeholder: '+91 98765 43210' }) +
+      '<div class="field full"><label class="field-checkbox-label" for="field-whatsappOptedIn"><input id="field-whatsappOptedIn" name="whatsappOptedIn" type="checkbox" value="1"><span>I confirm this staff member explicitly agreed to receive appointment alerts on this number.</span></label><p class="field-help">Leave unchecked until they opt in. They can opt out at any time.</p></div>' +
+      '<div class="field full"><label class="field-checkbox-label" for="field-whatsappInboxEnabled"><input id="field-whatsappInboxEnabled" name="whatsappInboxEnabled" type="checkbox" value="1"><span>Allow this staff member to access and respond in the shared WhatsApp inbox.</span></label><p class="field-help">They will only see conversations assigned to their account. The clinic number is used for all replies.</p></div>';
+  } else if (mode === 'staff-whatsapp') {
+    const member = data.staff.find((item) => String(item.id) === String(recordId));
+    if (!isPracticeOwner() || !member) return showFormError('Only a Practice owner can configure an existing staff contact.');
+    document.getElementById('modal-eyebrow').textContent = 'TEAM & ACCESS';
+    document.getElementById('modal-title').textContent = `WhatsApp access · ${member.name}`;
+    document.getElementById('form-submit').innerHTML = 'Save access';
+    formFields.innerHTML = field('whatsappPhone', 'WhatsApp number', 'tel', { full: true, required: false, value: member.whatsappPhone || '', placeholder: '+91 98765 43210' }) +
+      `<div class="field full"><label class="field-checkbox-label" for="field-whatsappOptedIn"><input id="field-whatsappOptedIn" name="whatsappOptedIn" type="checkbox" value="1" ${member.whatsappOptedIn ? 'checked' : ''}><span>I confirm this staff member explicitly agreed to receive alerts on this number.</span></label><p class="field-help">Changing the number clears this confirmation; re-check only after confirming opt-in for the new number.</p></div>` +
+      `<div class="field full"><label class="field-checkbox-label" for="field-whatsappInboxEnabled"><input id="field-whatsappInboxEnabled" name="whatsappInboxEnabled" type="checkbox" value="1" ${member.whatsappInboxEnabled ? 'checked' : ''} ${member.role === 'Practice owner' ? 'disabled' : ''}><span>Allow this staff member to access and respond in the shared WhatsApp inbox.</span></label><p class="field-help">${member.role === 'Practice owner' ? 'Practice owners always retain inbox access.' : 'Revoking access removes this person from assigned conversations. Patients still see replies from the clinic number.'}</p></div>`;
+    const phoneInput = document.getElementById('field-whatsappPhone');
+    const optInInput = document.getElementById('field-whatsappOptedIn');
+    phoneInput.addEventListener('input', () => {
+      if (phoneInput.value.trim() !== String(member.whatsappPhone || '').trim()) optInInput.checked = false;
+    });
   } else if (mode === 'treatment-plan' || mode === 'edit-treatment-plan') {
     const plan = mode === 'edit-treatment-plan'
       ? data.treatmentPlans.find((item) => item.id === recordId)
@@ -5319,6 +6097,16 @@ document.addEventListener('click', (event) => {
     openModal('delete-goal', goalDelete.dataset.accountingGoalDelete);
     return;
   }
+  const refreshRescheduleRequests = event.target.closest('[data-refresh-whatsapp-reschedule-requests]');
+  if (refreshRescheduleRequests) {
+    void loadWhatsAppRescheduleRequests();
+    return;
+  }
+  const handledRescheduleRequest = event.target.closest('[data-complete-whatsapp-reschedule]');
+  if (handledRescheduleRequest) {
+    void markWhatsAppRescheduleRequestHandled(handledRescheduleRequest.dataset.completeWhatsappReschedule);
+    return;
+  }
   const inventoryTab = event.target.closest('[data-inventory-view]');
   if (inventoryTab) {
     inventoryView = inventoryTab.dataset.inventoryView;
@@ -5430,6 +6218,10 @@ document.addEventListener('click', (event) => {
   if (pageButton) {
     event.preventDefault();
     setAccountDropdownOpen(false);
+    if (pageButton.dataset.page === 'whatsapp-inbox' && !canAccessWhatsAppInbox()) {
+      showToast('Ask the Practice owner to enable your WhatsApp inbox access.');
+      return;
+    }
     if (pageButton.dataset.page !== 'profile') profilePhotoDraft = null;
     activePage = pageButton.dataset.page;
     searchQuery = '';
@@ -5437,6 +6229,7 @@ document.addEventListener('click', (event) => {
     appointmentStatus = 'All statuses';
     setSidebarOpen(false);
     render();
+    if (activePage === 'whatsapp-inbox') void loadWhatsAppInbox();
     return;
   }
   const editAppointment = event.target.closest('[data-edit-appointment]');
@@ -5577,12 +6370,38 @@ document.addEventListener('click', (event) => {
     if (action.dataset.action === 'record-imaging') openModal('imaging');
     if (action.dataset.action === 'add-prescription') openModal('prescription');
     if (action.dataset.action === 'invite-staff') openModal('staff');
+    if (action.dataset.action === 'edit-staff-whatsapp') openModal('staff-whatsapp', action.dataset.staffId);
     if (action.dataset.action === 'add-treatment-plan') openModal('treatment-plan');
     if (action.dataset.action === 'save-tooth-status' && activeTooth && patientById(activePatientId)) {
       const chart = data.patientCharts[activePatientId];
       chart.teeth[activeTooth] = document.getElementById('tooth-status').value;
       saveData();
       render();
+    }
+    if (action.dataset.action === 'export-local-schedule') {
+      downloadClinicScheduleBackup(clinicScheduleSnapshot(), 'device-backup');
+    }
+    if (action.dataset.action === 'refresh-shared-schedule') {
+      void syncClinicScheduleFromServer();
+      return;
+    }
+    if (action.dataset.action === 'resolve-schedule-conflicts') {
+      void resolveClinicScheduleConflicts(action.dataset.choice);
+      return;
+    }
+    if (action.dataset.action === 'export-shared-schedule') {
+      if (!sharedClinicScheduleState) {
+        showToast('The shared schedule has not been loaded yet.');
+        return;
+      }
+      downloadClinicScheduleBackup(sharedClinicScheduleState, 'shared');
+    }
+    if (action.dataset.action === 'import-schedule-backups') {
+      if (!staffAccountsLoaded || !isPracticeOwner()) {
+        showToast('Only a Practice owner can import schedule backups.');
+        return;
+      }
+      void importClinicScheduleBackups();
     }
     if (action.dataset.action === 'export-billing') downloadCsv('meba-invoices.csv',
       ['Invoice', 'Patient', 'Date', 'Due date', 'Item', 'Quantity', 'Unit fee', 'Subtotal', 'Tax', 'Discount', 'Insurance estimate', 'Patient responsibility', 'Paid', 'Owed', 'Status'],
@@ -6022,7 +6841,10 @@ document.getElementById('entry-form').addEventListener('submit', async (event) =
           email: values.email.trim(),
           username: values.username.trim(),
           password: values.password,
-          role: values.role
+          role: values.role,
+          whatsappPhone: values.whatsappPhone.trim(),
+          whatsappOptedIn: values.whatsappOptedIn === '1',
+          whatsappInboxEnabled: member.role === 'Practice owner' || values.whatsappInboxEnabled === '1'
         })
       });
       const payload = await res.json().catch(() => null);
@@ -6030,9 +6852,34 @@ document.getElementById('entry-form').addEventListener('submit', async (event) =
         return showFormError(payload?.error || 'The staff account could not be created.');
       }
       data.staff.push(payload.staff);
+      queueWhatsAppAppointmentSync();
       activePage = 'team';
     } catch {
       return showFormError('The staff account could not be created. Check your connection and try again.');
+    }
+  } else if (modalMode === 'staff-whatsapp') {
+    const member = data.staff.find((item) => String(item.id) === String(modalRecordId));
+    if (!member || !isPracticeOwner()) return showFormError('Only a Practice owner can update this staff contact.');
+    try {
+      const res = await apiFetch('/api/staff', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id: member.id,
+          whatsappPhone: values.whatsappPhone.trim(),
+          whatsappOptedIn: values.whatsappOptedIn === '1',
+          whatsappInboxEnabled: values.whatsappInboxEnabled === '1'
+        })
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok || !payload?.ok || !payload.staff) {
+        return showFormError(payload?.error || 'The staff WhatsApp contact could not be updated.');
+      }
+      Object.assign(member, payload.staff);
+      queueWhatsAppAppointmentSync();
+      activePage = 'team';
+    } catch {
+      return showFormError('The staff WhatsApp contact could not be updated. Check your connection and try again.');
     }
   } else if (modalMode === 'treatment-plan' || modalMode === 'edit-treatment-plan') {
     if (!patientById(values.patientId)) return showFormError('Choose a patient for this proposed treatment plan.');
@@ -7025,6 +7872,120 @@ document.addEventListener('click', (event) => {
   }
 });
 
+document.addEventListener('click', (event) => {
+  const selectedConversation = event.target.closest('[data-inbox-conversation]');
+  if (selectedConversation) {
+    whatsappInboxSelectedId = Number(selectedConversation.dataset.inboxConversation);
+    void loadWhatsAppInbox(whatsappInboxSelectedId);
+    return;
+  }
+  const filter = event.target.closest('[data-inbox-filter]');
+  if (filter) {
+    whatsappInboxFilter = filter.dataset.inboxFilter;
+    render();
+    return;
+  }
+  if (event.target.closest('[data-inbox-refresh]')) {
+    void loadWhatsAppInbox(whatsappInboxSelectedId);
+    return;
+  }
+  const statusButton = event.target.closest('[data-inbox-status]');
+  if (statusButton) {
+    void updateWhatsAppInbox({ action: statusButton.dataset.inboxStatus, conversationId: whatsappInboxSelectedId });
+  }
+});
+
+document.addEventListener('change', (event) => {
+  if (event.target.id === 'whatsapp-inbox-template') {
+    const form = event.target.form;
+    form.querySelectorAll('.inbox-template-check input[type="checkbox"]').forEach((checkbox) => {
+      checkbox.checked = false;
+    });
+    form.elements.namedItem('proposedDate').value = '';
+    form.elements.namedItem('proposedTime').value = '';
+    syncWhatsAppTemplateFields();
+    return;
+  }
+  if (event.target.id === 'whatsapp-inbox-appointment') {
+    const form = event.target.form;
+    form.querySelectorAll('.inbox-template-check input[type="checkbox"]').forEach((checkbox) => {
+      checkbox.checked = false;
+    });
+    form.elements.namedItem('proposedDate').value = '';
+    form.elements.namedItem('proposedTime').value = '';
+    return;
+  }
+  if (event.target.name === 'proposedDate' || event.target.name === 'proposedTime') {
+    const verified = event.target.form.elements.namedItem('availabilityVerified');
+    if (verified) verified.checked = false;
+    return;
+  }
+  const assignment = event.target.closest('[data-inbox-assignment]');
+  if (!assignment) return;
+  void updateWhatsAppInbox({
+    action: 'assign',
+    conversationId: Number(assignment.dataset.inboxAssignment),
+    assignedStaffId: assignment.value ? Number(assignment.value) : null
+  });
+});
+
+document.addEventListener('submit', (event) => {
+  if (event.target.id === 'whatsapp-inbox-template-form') {
+    event.preventDefault();
+    const form = event.target;
+    const values = new FormData(form);
+    const checked = (name) => Boolean(form.elements.namedItem(name)?.checked);
+    const submitButton = form.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    void updateWhatsAppInbox({
+      action: 'send_template',
+      conversationId: whatsappInboxSelectedId,
+      template: String(values.get('template') || ''),
+      appointmentId: String(values.get('appointmentId') || ''),
+      proposedDate: String(values.get('proposedDate') || ''),
+      proposedTime: String(values.get('proposedTime') || ''),
+      availabilityVerified: checked('availabilityVerified'),
+      patientAgreed: checked('patientAgreed'),
+      scheduleUpdated: checked('scheduleUpdated'),
+      scheduleConfirmed: checked('scheduleConfirmed'),
+      cancellationConfirmed: checked('cancellationConfirmed')
+    }, false, 'Appointment update sent.');
+    return;
+  }
+  if (event.target.id === 'whatsapp-inbox-reply') {
+    event.preventDefault();
+    const text = String(new FormData(event.target).get('text') || '').trim();
+    if (!text) {
+      showToast('Write a reply before sending.');
+      return;
+    }
+    const submitButton = event.target.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    void updateWhatsAppInbox({ action: 'send', conversationId: whatsappInboxSelectedId, text }, true);
+  }
+});
+
+async function updateWhatsAppInbox(body, clearReply = false, successMessage = 'Inbox updated.') {
+  try {
+    const response = await apiFetch('/api/whatsapp-inbox', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) throw new Error(payload.error || 'The inbox action could not be completed.');
+    if (clearReply) {
+      const textarea = document.getElementById('whatsapp-inbox-text');
+      if (textarea) textarea.value = '';
+    }
+    await loadWhatsAppInbox(whatsappInboxSelectedId, true);
+    if (!clearReply) showToast(successMessage);
+  } catch (error) {
+    showToast(error.message || 'The inbox action could not be completed.');
+    if (activePage === 'whatsapp-inbox') await loadWhatsAppInbox(whatsappInboxSelectedId, true);
+  }
+}
+
 function downloadCsv(filename, headers, rows) {
   const csv = [headers, ...rows].map((row) => row.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -7058,13 +8019,20 @@ data = loadData();
 profile = loadProfile();
 preferences = loadPreferences();
 render();
-void syncStaffFromServer();
+void syncStaffFromServer().then(() => {
+  void syncClinicScheduleFromServer();
+  void loadWhatsAppRescheduleRequests();
+});
 void syncAccountingFromServer();
 void syncDocumentsFromServer();
 void syncEnquiriesFromServer();
 void syncWhatsAppAppointments();
 window.setInterval(() => {
+  if (activePage === 'whatsapp-inbox') void loadWhatsAppInbox(whatsappInboxSelectedId, true);
+}, 15000);
+window.setInterval(() => {
   void syncEnquiriesFromServer(true);
+  if (canWriteAccounting()) void loadWhatsAppRescheduleRequests(true);
   const currentDate = dateKey(new Date());
   if (currentDate !== dateKey(today)) {
     today = new Date();

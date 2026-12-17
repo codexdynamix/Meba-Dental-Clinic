@@ -8,13 +8,13 @@ ServerSignature Off
   Header set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 
-<FilesMatch "^(send-appointment|accounting|enquiries|documents|send-document|auth)\.php$">
+<FilesMatch "^(send-appointment|accounting|clinic-schedule|enquiries|documents|send-document|whatsapp-reschedule-requests|whatsapp-inbox|auth)\.php$">
   <IfModule mod_headers.c>
     Header set Cache-Control "no-store, no-cache, must-revalidate"
   </IfModule>
 </FilesMatch>
 
-<FilesMatch "(^\.|^config\.php$|^config\.local\.php|^server\.js$|^package(-lock)?\.json$|^metadata\.json$|\.sql$)">
+<FilesMatch "(^\.|^config\.php$|^config\.local\.php|^clinic-schedule-lib\.php$|^server\.js$|^package(-lock)?\.json$|^metadata\.json$|\.sql$)">
   Require all denied
 </FilesMatch>
 
@@ -22,7 +22,7 @@ ServerSignature Off
   RewriteEngine On
 
   # Block direct web access to internal directories
-  RewriteRule ^(database|data|node_modules|\.github)/ - [F,L]
+  RewriteRule ^(database|data|node_modules|tests|\.github)/ - [F,L]
 
   # Backoffice aliases & static files
   RewriteRule ^backoffice/?$ /admin [R=302,L]
@@ -34,9 +34,12 @@ ServerSignature Off
   RewriteRule ^api/auth/?$ api/auth.php [L,QSA]
   RewriteRule ^api/staff/?$ api/staff.php [L,QSA]
   RewriteRule ^api/whatsapp-appointments/?$ api/whatsapp-appointments.php [L,QSA]
+  RewriteRule ^api/whatsapp-reschedule-requests/?$ api/whatsapp-reschedule-requests.php [L,QSA]
+  RewriteRule ^api/whatsapp-inbox/?$ api/whatsapp-inbox.php [L,QSA]
   RewriteRule ^api/whatsapp-consent/?$ api/whatsapp-consent.php [L,QSA]
   RewriteRule ^api/whatsapp-webhook/?$ api/whatsapp-webhook.php [L,QSA]
   RewriteRule ^api/accounting/?$ api/accounting.php [L,QSA]
+  RewriteRule ^api/clinic-schedule/?$ api/clinic-schedule.php [L,QSA]
   RewriteRule ^api/enquiries/?$ api/enquiries.php [L,QSA]
   RewriteRule ^api/enquiries/([^/]+)/?$ api/enquiries.php?id=$1 [L,QSA]
   RewriteRule ^api/documents/?$ api/documents.php [L,QSA]

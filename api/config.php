@@ -50,8 +50,14 @@ function get_app_config(): array
         'whatsapp_phone_number_id' => (string)($local['whatsapp_phone_number_id'] ?? getenv('WHATSAPP_PHONE_NUMBER_ID') ?: ''),
         'whatsapp_app_secret' => (string)($local['whatsapp_app_secret'] ?? getenv('WHATSAPP_APP_SECRET') ?: ''),
         'whatsapp_webhook_verify_token' => (string)($local['whatsapp_webhook_verify_token'] ?? getenv('WHATSAPP_WEBHOOK_VERIFY_TOKEN') ?: ''),
-        'whatsapp_template_name' => (string)($local['whatsapp_template_name'] ?? getenv('WHATSAPP_TEMPLATE_NAME') ?: 'meba_appointment_reminder'),
-        'whatsapp_template_language' => (string)($local['whatsapp_template_language'] ?? getenv('WHATSAPP_TEMPLATE_LANGUAGE') ?: 'en'),
+        'whatsapp_patient_template_name' => trim((string)($local['whatsapp_patient_template_name'] ?? getenv('WHATSAPP_PATIENT_TEMPLATE_NAME') ?: '')),
+        'whatsapp_provider_template_name' => trim((string)($local['whatsapp_provider_template_name'] ?? getenv('WHATSAPP_PROVIDER_TEMPLATE_NAME') ?: '')),
+        'whatsapp_staff_template_name' => trim((string)($local['whatsapp_staff_template_name'] ?? getenv('WHATSAPP_STAFF_TEMPLATE_NAME') ?: '')),
+        'whatsapp_time_proposal_template_name' => trim((string)($local['whatsapp_time_proposal_template_name'] ?? getenv('WHATSAPP_TIME_PROPOSAL_TEMPLATE_NAME') ?: '')),
+        'whatsapp_reschedule_confirmation_template_name' => trim((string)($local['whatsapp_reschedule_confirmation_template_name'] ?? getenv('WHATSAPP_RESCHEDULE_CONFIRMATION_TEMPLATE_NAME') ?: '')),
+        'whatsapp_cancellation_confirmation_template_name' => trim((string)($local['whatsapp_cancellation_confirmation_template_name'] ?? getenv('WHATSAPP_CANCELLATION_CONFIRMATION_TEMPLATE_NAME') ?: '')),
+        'whatsapp_booking_confirmation_template_name' => trim((string)($local['whatsapp_booking_confirmation_template_name'] ?? getenv('WHATSAPP_BOOKING_CONFIRMATION_TEMPLATE_NAME') ?: '')),
+        'whatsapp_template_language' => trim((string)($local['whatsapp_template_language'] ?? getenv('WHATSAPP_TEMPLATE_LANGUAGE') ?: 'en')),
         'whatsapp_graph_api_version' => (string)($local['whatsapp_graph_api_version'] ?? getenv('WHATSAPP_GRAPH_API_VERSION') ?: 'v24.0'),
         'whatsapp_default_country_code' => (string)($local['whatsapp_default_country_code'] ?? getenv('WHATSAPP_DEFAULT_COUNTRY_CODE') ?: '+91'),
         'clinic_timezone' => (string)($local['clinic_timezone'] ?? getenv('CLINIC_TIMEZONE') ?: 'Asia/Kolkata'),
@@ -175,6 +181,10 @@ function ensure_mysql_schema(PDO $pdo): void
             email VARCHAR(180) NOT NULL DEFAULT '',
             role VARCHAR(64) NOT NULL,
             password_hash VARCHAR(255) NOT NULL,
+            whatsapp_phone_e164 VARCHAR(20) NULL,
+            whatsapp_opted_in TINYINT(1) NOT NULL DEFAULT 0,
+            whatsapp_opted_in_at DATETIME NULL,
+            whatsapp_inbox_enabled TINYINT(1) NOT NULL DEFAULT 0,
             active TINYINT(1) NOT NULL DEFAULT 1,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -240,6 +250,17 @@ function ensure_mysql_schema(PDO $pdo): void
             state_json LONGTEXT NOT NULL,
             updated_by VARCHAR(160) NOT NULL,
             updated_by_role VARCHAR(64) NOT NULL,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS clinic_schedule_state (
+            workspace_id VARCHAR(64) NOT NULL PRIMARY KEY,
+            state_json LONGTEXT NOT NULL,
+            revision BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            updated_by VARCHAR(160) NOT NULL DEFAULT '',
+            updated_by_role VARCHAR(64) NOT NULL DEFAULT '',
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
@@ -312,10 +333,13 @@ function ensure_mysql_schema(PDO $pdo): void
         "CREATE TABLE IF NOT EXISTS clinic_whatsapp_appointments (
             appointment_id VARCHAR(64) NOT NULL PRIMARY KEY,
             phone_e164 VARCHAR(20) NULL,
+            patient_name VARCHAR(160) NOT NULL DEFAULT '',
             appointment_at_utc DATETIME NOT NULL,
             clinic_timezone VARCHAR(64) NOT NULL,
             status VARCHAR(32) NOT NULL,
             consent_event_id VARCHAR(80) NULL,
+            provider_name VARCHAR(160) NOT NULL DEFAULT '',
+            provider_staff_user_id BIGINT UNSIGNED NULL,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_whatsapp_appointment_due (status, appointment_at_utc),
             INDEX idx_whatsapp_appointment_phone (phone_e164)
@@ -328,7 +352,10 @@ function ensure_mysql_schema(PDO $pdo): void
             appointment_id VARCHAR(64) NOT NULL,
             appointment_at_utc DATETIME NOT NULL,
             reminder_offset SMALLINT UNSIGNED NOT NULL,
+            audience VARCHAR(16) NOT NULL DEFAULT 'patient',
+            recipient_staff_user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
             phone_e164 VARCHAR(20) NOT NULL,
+            patient_name VARCHAR(160) NOT NULL DEFAULT '',
             status VARCHAR(20) NOT NULL DEFAULT 'pending',
             attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0,
             next_attempt_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -338,10 +365,142 @@ function ensure_mysql_schema(PDO $pdo): void
             sent_at DATETIME NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY uq_whatsapp_reminder (appointment_id, appointment_at_utc, reminder_offset),
+            UNIQUE KEY uq_whatsapp_reminder_recipient (appointment_id, appointment_at_utc, reminder_offset, audience, recipient_staff_user_id, phone_e164),
+            INDEX idx_whatsapp_message_lookup (whatsapp_message_id),
             INDEX idx_whatsapp_message_due (status, next_attempt_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS clinic_whatsapp_reschedule_requests (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            appointment_id VARCHAR(64) NOT NULL,
+            patient_phone_e164 VARCHAR(20) NOT NULL,
+            patient_name VARCHAR(160) NOT NULL DEFAULT '',
+            original_appointment_at_utc DATETIME NOT NULL,
+            inbound_message_id VARCHAR(160) NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'pending',
+            requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            handled_at DATETIME NULL,
+            handled_by_staff_user_id BIGINT UNSIGNED NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_whatsapp_reschedule_inbound (inbound_message_id),
+            INDEX idx_whatsapp_reschedule_status_created (status, requested_at),
+            INDEX idx_whatsapp_reschedule_appointment (appointment_id, status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS clinic_whatsapp_conversations (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            phone_e164 VARCHAR(20) NOT NULL,
+            contact_name VARCHAR(160) NOT NULL DEFAULT '',
+            status VARCHAR(16) NOT NULL DEFAULT 'open',
+            assigned_staff_user_id BIGINT UNSIGNED NULL,
+            human_handling TINYINT(1) NOT NULL DEFAULT 1,
+            intent VARCHAR(32) NOT NULL DEFAULT '',
+            bot_last_reply_at DATETIME NULL,
+            service_window_expires_at DATETIME NULL,
+            last_message_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_message_preview VARCHAR(500) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_whatsapp_conversation_phone (phone_e164),
+            INDEX idx_whatsapp_conversation_status_activity (status, last_message_at),
+            INDEX idx_whatsapp_conversation_assignee_activity (assigned_staff_user_id, last_message_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS clinic_whatsapp_inbox_messages (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            conversation_id BIGINT UNSIGNED NOT NULL,
+            whatsapp_message_id VARCHAR(160) NULL,
+            direction VARCHAR(16) NOT NULL,
+            message_type VARCHAR(32) NOT NULL DEFAULT 'text',
+            body TEXT NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'received',
+            sender_staff_user_id BIGINT UNSIGNED NULL,
+            last_error VARCHAR(255) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_whatsapp_inbox_message_wamid (whatsapp_message_id),
+            INDEX idx_whatsapp_inbox_message_conversation (conversation_id, created_at, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS clinic_whatsapp_inbox_audit (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            conversation_id BIGINT UNSIGNED NOT NULL,
+            staff_user_id BIGINT UNSIGNED NOT NULL,
+            event_type VARCHAR(24) NOT NULL,
+            details VARCHAR(255) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_whatsapp_inbox_audit_conversation (conversation_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS clinic_whatsapp_bot_replies (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            conversation_id BIGINT UNSIGNED NOT NULL,
+            inbound_message_id VARCHAR(160) NOT NULL,
+            inbox_message_id BIGINT UNSIGNED NULL,
+            phone_e164 VARCHAR(20) NOT NULL,
+            message_type VARCHAR(16) NOT NULL,
+            body TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'pending',
+            attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+            next_attempt_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            whatsapp_message_id VARCHAR(160) NULL,
+            last_error VARCHAR(255) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_whatsapp_bot_reply_inbound (inbound_message_id),
+            UNIQUE KEY uq_whatsapp_bot_reply_inbox_message (inbox_message_id),
+            INDEX idx_whatsapp_bot_reply_due (status, next_attempt_at),
+            INDEX idx_whatsapp_bot_reply_wamid (whatsapp_message_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+
+    foreach ([
+        ['clinic_staff_users', 'whatsapp_phone_e164', 'VARCHAR(20) NULL'],
+        ['clinic_staff_users', 'whatsapp_opted_in', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['clinic_staff_users', 'whatsapp_opted_in_at', 'DATETIME NULL'],
+        ['clinic_staff_users', 'whatsapp_inbox_enabled', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['clinic_whatsapp_conversations', 'human_handling', 'TINYINT(1) NOT NULL DEFAULT 1'],
+        ['clinic_whatsapp_conversations', 'intent', "VARCHAR(32) NOT NULL DEFAULT ''"],
+        ['clinic_whatsapp_conversations', 'bot_last_reply_at', 'DATETIME NULL'],
+        ['clinic_whatsapp_appointments', 'patient_name', "VARCHAR(160) NOT NULL DEFAULT ''"],
+        ['clinic_whatsapp_appointments', 'provider_name', "VARCHAR(160) NOT NULL DEFAULT ''"],
+        ['clinic_whatsapp_appointments', 'provider_staff_user_id', 'BIGINT UNSIGNED NULL'],
+        ['clinic_whatsapp_messages', 'audience', "VARCHAR(16) NOT NULL DEFAULT 'patient'"],
+        ['clinic_whatsapp_messages', 'recipient_staff_user_id', 'BIGINT UNSIGNED NOT NULL DEFAULT 0'],
+        ['clinic_whatsapp_messages', 'patient_name', "VARCHAR(160) NOT NULL DEFAULT ''"],
+    ] as [$table, $column, $definition]) {
+        if (!$pdo->query("SHOW COLUMNS FROM `{$table}` LIKE " . $pdo->quote($column))->fetch()) {
+            $pdo->exec("ALTER TABLE `{$table}` ADD COLUMN `{$column}` {$definition}");
+        }
+    }
+
+    $legacyReminderIndex = $pdo->query(
+        "SHOW INDEX FROM clinic_whatsapp_messages WHERE Key_name = 'uq_whatsapp_reminder'"
+    )->fetch();
+    if ($legacyReminderIndex) {
+        $pdo->exec(
+            "UPDATE clinic_whatsapp_messages
+             SET status = 'cancelled', patient_name = ''
+             WHERE status IN ('pending', 'retry', 'sending')"
+        );
+        $pdo->exec('ALTER TABLE clinic_whatsapp_messages DROP INDEX uq_whatsapp_reminder');
+    }
+    if (!$pdo->query("SHOW INDEX FROM clinic_whatsapp_messages WHERE Key_name = 'uq_whatsapp_reminder_recipient'")->fetch()) {
+        $pdo->exec(
+            'ALTER TABLE clinic_whatsapp_messages
+             ADD UNIQUE KEY uq_whatsapp_reminder_recipient
+               (appointment_id, appointment_at_utc, reminder_offset, audience, recipient_staff_user_id, phone_e164)'
+        );
+    }
+    if (!$pdo->query("SHOW INDEX FROM clinic_whatsapp_messages WHERE Key_name = 'idx_whatsapp_message_lookup'")->fetch()) {
+        $pdo->exec('ALTER TABLE clinic_whatsapp_messages ADD INDEX idx_whatsapp_message_lookup (whatsapp_message_id)');
+    }
 }
 
 function get_pdo(): PDO

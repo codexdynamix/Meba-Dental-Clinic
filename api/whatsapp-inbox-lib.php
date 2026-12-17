@@ -1,0 +1,511 @@
+<?php
+declare(strict_types=1);
+
+function clinic_whatsapp_inbox_parse_message(array $message): array
+{
+    $rawType = $message['type'] ?? 'unknown';
+    $type = strtolower(is_string($rawType) ? clean_line($rawType) : 'unknown');
+    if (!preg_match('/^[a-z0-9_]{1,32}$/', $type)) {
+        $type = 'unknown';
+    }
+
+    if ($type === 'text') {
+        $rawBody = $message['text']['body'] ?? '';
+        $body = is_string($rawBody) ? trim(str_replace("\0", '', $rawBody)) : '';
+    } elseif ($type === 'button') {
+        $rawBody = $message['button']['text'] ?? 'Quick reply';
+        $body = is_string($rawBody) ? clean_line($rawBody) : 'Quick reply';
+    } elseif ($type === 'interactive') {
+        $interactive = $message['interactive'] ?? [];
+        if (!is_array($interactive)) {
+            $interactive = [];
+        }
+        $rawBody = $interactive['button_reply']['title']
+            ?? $interactive['list_reply']['title']
+            ?? 'Interactive reply';
+        $body = is_string($rawBody) ? clean_line($rawBody) : 'Interactive reply';
+    } else {
+        $labels = [
+            'image' => 'Image received',
+            'audio' => 'Audio received',
+            'video' => 'Video received',
+            'document' => 'Document received',
+            'sticker' => 'Sticker received',
+            'location' => 'Location received',
+            'contacts' => 'Contact details received',
+        ];
+        $body = '[' . ($labels[$type] ?? 'Unsupported message received') . ']';
+    }
+
+    return ['type' => $type, 'body' => clinic_whatsapp_inbox_truncate($body, 12000)];
+}
+
+function clinic_whatsapp_inbox_intent(array $message): string
+{
+    $payload = clinic_whatsapp_inbox_button_payload($message);
+    $buttonIntents = [
+        'request_reschedule' => 'reschedule',
+        'reschedule_appointment' => 'reschedule',
+        'book_appointment' => 'booking',
+        'new_booking' => 'booking',
+        'cancel_appointment' => 'cancellation',
+        'request_cancellation' => 'cancellation',
+        'talk_to_staff' => 'human_support',
+        'human_support' => 'human_support',
+    ];
+    $normalizedPayload = strtolower(trim($payload));
+    if (isset($buttonIntents[$normalizedPayload])) {
+        return $buttonIntents[$normalizedPayload];
+    }
+
+    $rawBody = $message['text']['body'] ?? $message['button']['text'] ?? '';
+    if (!is_string($rawBody)) {
+        return 'unknown';
+    }
+    $text = function_exists('mb_strtolower') ? mb_strtolower(trim($rawBody), 'UTF-8') : strtolower(trim($rawBody));
+    if (preg_match('/^(stop|stop all|unsubscribe|cancel|end|quit)$/i', $text) === 1) {
+        return 'stop';
+    }
+    $words = preg_replace('/[^\p{L}\p{N}]+/u', ' ', $text) ?? $text;
+    if (preg_match('/\b(reschedul|change|move)\w*\b/u', $words) === 1) {
+        return 'reschedule';
+    }
+    if (preg_match('/\b(cancel|cancellation)\w*\b/u', $words) === 1) {
+        return 'cancellation';
+    }
+    if (preg_match('/\b(book|booking|schedule|appointment)\w*\b/u', $words) === 1) {
+        return 'booking';
+    }
+    if (preg_match('/\b(human|person|agent|staff|support|someone)\b/u', $words) === 1) {
+        return 'human_support';
+    }
+    return 'unknown';
+}
+
+function clinic_whatsapp_inbox_button_payload(array $message): string
+{
+    $type = strtolower((string)($message['type'] ?? ''));
+    if ($type === 'button') {
+        return trim((string)($message['button']['payload'] ?? ''));
+    }
+    if ($type === 'interactive') {
+        $interactive = $message['interactive'] ?? [];
+        if (is_array($interactive)) {
+            return trim((string)($interactive['button_reply']['id'] ?? $interactive['list_reply']['id'] ?? ''));
+        }
+    }
+    return '';
+}
+
+function clinic_whatsapp_inbox_is_reminder_request(array $message): bool
+{
+    return in_array(
+        strtolower(clinic_whatsapp_inbox_button_payload($message)),
+        ['request_reschedule', 'request reschedule'],
+        true
+    );
+}
+
+function clinic_whatsapp_inbox_bot_reply(string $intent, bool $isReminderRequest = false): array
+{
+    if ($intent === 'unknown') {
+        $body = 'Thanks for messaging MEBA Dental Clinic. Our team will help you here. Choose a topic below. Appointment times are checked by staff; nothing is booked or changed automatically.';
+        return [
+            'type' => 'interactive',
+            'body' => $body,
+            'content' => [
+                'type' => 'interactive',
+                'interactive' => [
+                    'type' => 'list',
+                    'body' => ['text' => $body],
+                    'action' => [
+                        'button' => 'Choose a topic',
+                        'sections' => [[
+                            'title' => 'How can we help?',
+                            'rows' => [
+                                ['id' => 'book_appointment', 'title' => 'Book appointment'],
+                                ['id' => 'reschedule_appointment', 'title' => 'Reschedule'],
+                                ['id' => 'cancel_appointment', 'title' => 'Cancel appointment'],
+                                ['id' => 'talk_to_staff', 'title' => 'Talk to our team'],
+                            ],
+                        ]],
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    $messages = [
+        'booking' => 'Thanks — our front-desk team will review your booking request and reply here. They’ll check the doctor’s availability. Your appointment is not confirmed until staff agree a time with you.',
+        'reschedule' => $isReminderRequest
+            ? 'We’ve received your reschedule request. Our front-desk team will check availability and contact you. Your appointment will not change until you agree to a time and staff update it.'
+            : 'Thanks — our front-desk team will check availability and contact you here. Your appointment will not change until you agree to a time and staff update it.',
+        'cancellation' => 'Thanks — our team will review your cancellation request and reply here. Your appointment is not cancelled automatically.',
+        'human_support' => 'A team member will review your request and reply in this chat as soon as possible.',
+    ];
+    $body = $messages[$intent] ?? $messages['human_support'];
+    return [
+        'type' => 'text',
+        'body' => $body,
+        'content' => ['type' => 'text', 'text' => ['preview_url' => false, 'body' => $body]],
+    ];
+}
+
+function clinic_whatsapp_inbox_template_definitions(array $config): array
+{
+    return [
+        'time_proposal' => [
+            'name' => (string)($config['whatsapp_time_proposal_template_name'] ?? ''),
+            'parameterCount' => 2,
+        ],
+        'reschedule_confirmation' => [
+            'name' => (string)($config['whatsapp_reschedule_confirmation_template_name'] ?? ''),
+            'parameterCount' => 2,
+        ],
+        'cancellation_confirmation' => [
+            'name' => (string)($config['whatsapp_cancellation_confirmation_template_name'] ?? ''),
+            'parameterCount' => 2,
+        ],
+        'booking_confirmation' => [
+            'name' => (string)($config['whatsapp_booking_confirmation_template_name'] ?? ''),
+            'parameterCount' => 2,
+        ],
+    ];
+}
+
+function clinic_whatsapp_inbox_template_payload(
+    string $phone,
+    string $templateKey,
+    string $templateName,
+    string $language,
+    array $parameters
+): array {
+    $definitions = clinic_whatsapp_inbox_template_definitions([
+        'whatsapp_time_proposal_template_name' => $templateName,
+        'whatsapp_reschedule_confirmation_template_name' => $templateName,
+        'whatsapp_cancellation_confirmation_template_name' => $templateName,
+        'whatsapp_booking_confirmation_template_name' => $templateName,
+    ]);
+    $definition = $definitions[$templateKey] ?? null;
+    if (!$definition || !preg_match('/^[a-z0-9_]{1,512}$/', $templateName)
+        || !preg_match('/^[a-z]{2,3}(?:_[A-Z]{2})?$/', $language)
+        || count($parameters) !== $definition['parameterCount']) {
+        throw new InvalidArgumentException('The approved WhatsApp template configuration is invalid.');
+    }
+    foreach ($parameters as $parameter) {
+        if (!is_string($parameter) || trim($parameter) === '') {
+            throw new InvalidArgumentException('Every WhatsApp template parameter must contain text.');
+        }
+    }
+    $digits = preg_replace('/\D+/', '', $phone) ?? '';
+    if (strlen($digits) < 8 || strlen($digits) > 15) {
+        throw new InvalidArgumentException('The patient phone number is invalid.');
+    }
+
+    return [
+        'messaging_product' => 'whatsapp',
+        'recipient_type' => 'individual',
+        'to' => $digits,
+        'type' => 'template',
+        'template' => [
+            'name' => $templateName,
+            'language' => ['code' => $language],
+            'components' => [[
+                'type' => 'body',
+                'parameters' => array_map(
+                    static fn(string $text): array => ['type' => 'text', 'text' => $text],
+                    $parameters
+                ),
+            ]],
+        ],
+    ];
+}
+
+function clinic_whatsapp_inbox_local_datetime_utc(string $date, string $time, string $timezone): string
+{
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !preg_match('/^\d{2}:\d{2}$/', $time)) {
+        throw new InvalidArgumentException('Enter a valid appointment date and time.');
+    }
+    try {
+        $clinicTimezone = new DateTimeZone($timezone);
+    } catch (Throwable $error) {
+        throw new InvalidArgumentException('The clinic timezone is not configured correctly.', 0, $error);
+    }
+    $local = DateTimeImmutable::createFromFormat('!Y-m-d H:i', $date . ' ' . $time, $clinicTimezone);
+    $errors = DateTimeImmutable::getLastErrors();
+    $expectedLocal = $date . ' ' . $time;
+    if (!$local || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+        || $local->format('Y-m-d H:i') !== $expectedLocal) {
+        throw new InvalidArgumentException('Enter a valid appointment date and time.');
+    }
+    return $local->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+}
+
+function clinic_whatsapp_inbox_store_inbound(
+    PDO $pdo,
+    array $value,
+    array $message,
+    string $from,
+    string $phone,
+    string $eventId
+): void {
+    if ($eventId === '' || strlen($eventId) > 160) {
+        return;
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $parsed = clinic_whatsapp_inbox_parse_message($message);
+        $intent = clinic_whatsapp_inbox_intent($message);
+        $contactName = '';
+        foreach (($value['contacts'] ?? []) as $contact) {
+            if (!is_array($contact)) {
+                continue;
+            }
+            $contactPhone = preg_replace('/\D+/', '', (string)($contact['wa_id'] ?? '')) ?? '';
+            if ($contactPhone === $from) {
+                $profile = $contact['profile'] ?? [];
+                $profileName = is_array($profile) ? ($profile['name'] ?? '') : '';
+                $contactName = clinic_whatsapp_inbox_truncate(
+                    clean_line(is_string($profileName) ? $profileName : ''),
+                    160
+                );
+                break;
+            }
+        }
+        $messageTimestamp = filter_var($message['timestamp'] ?? null, FILTER_VALIDATE_INT);
+        $occurredAt = $messageTimestamp !== false && $messageTimestamp > 0
+            ? gmdate('Y-m-d H:i:s', $messageTimestamp)
+            : gmdate('Y-m-d H:i:s');
+        $preview = preg_replace('/\s+/', ' ', $parsed['body']) ?? $parsed['body'];
+        $windowExpiry = clinic_whatsapp_inbox_window_expiry($message['timestamp'] ?? null);
+        $createConversation = $pdo->prepare(
+            "INSERT INTO clinic_whatsapp_conversations
+               (phone_e164, contact_name, status, human_handling, service_window_expires_at,
+                last_message_at, last_message_preview)
+             VALUES (:phone, :contact_name, 'open', 1, :window_expiry, :occurred_at, :preview)
+             ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)"
+        );
+        $createConversation->execute([
+            ':phone' => $phone,
+            ':contact_name' => $contactName,
+            ':window_expiry' => $windowExpiry,
+            ':occurred_at' => $occurredAt,
+            ':preview' => clinic_whatsapp_inbox_truncate($preview, 500),
+        ]);
+        $conversationId = (int)$pdo->lastInsertId();
+        $storeMessage = $pdo->prepare(
+            "INSERT IGNORE INTO clinic_whatsapp_inbox_messages
+               (conversation_id, whatsapp_message_id, direction, message_type, body, status, created_at)
+             VALUES (:conversation_id, :message_id, 'inbound', :message_type, :body, 'received', :occurred_at)"
+        );
+        $storeMessage->execute([
+            ':conversation_id' => $conversationId,
+            ':message_id' => $eventId,
+            ':message_type' => $parsed['type'],
+            ':body' => $parsed['body'],
+            ':occurred_at' => $occurredAt,
+        ]);
+        if ($storeMessage->rowCount() === 0) {
+            $pdo->commit();
+            return;
+        }
+
+        $updateConversation = $pdo->prepare(
+            "UPDATE clinic_whatsapp_conversations
+             SET contact_name = IF(:contact_name = '', contact_name, :contact_name_update),
+                 status = 'open', human_handling = 1, intent = :intent,
+                 last_message_preview = IF(last_message_at <= :preview_time, :preview, last_message_preview),
+                 service_window_expires_at = GREATEST(COALESCE(service_window_expires_at, :window_expiry_base), :window_expiry),
+                 last_message_at = GREATEST(last_message_at, :occurred_at)
+             WHERE id = :id"
+        );
+        $updateConversation->execute([
+            ':contact_name' => $contactName,
+            ':contact_name_update' => $contactName,
+            ':intent' => $intent === 'unknown' ? '' : $intent,
+            ':preview_time' => $occurredAt,
+            ':preview' => clinic_whatsapp_inbox_truncate($preview, 500),
+            ':window_expiry_base' => $windowExpiry,
+            ':window_expiry' => $windowExpiry,
+            ':occurred_at' => $occurredAt,
+            ':id' => $conversationId,
+        ]);
+
+        if ($intent === 'stop') {
+            $consentEvent = $pdo->prepare(
+                "INSERT IGNORE INTO clinic_whatsapp_consent_events
+                   (event_id, phone_e164, action, source)
+                 VALUES (:event_id, :phone_e164, 'opt_out', 'whatsapp-inbound')"
+            );
+            $consentEvent->execute([':event_id' => $eventId, ':phone_e164' => $phone]);
+            $optOut = $pdo->prepare(
+                "INSERT INTO clinic_whatsapp_consents
+                   (phone_e164, opted_in, consent_source, opted_out_at)
+                 VALUES (:phone_e164, 0, 'whatsapp-inbound', UTC_TIMESTAMP())
+                 ON DUPLICATE KEY UPDATE
+                   opted_in = 0, consent_source = 'whatsapp-inbound', opted_out_at = UTC_TIMESTAMP()"
+            );
+            $optOut->execute([':phone_e164' => $phone]);
+            $staffOptOut = $pdo->prepare(
+                'UPDATE clinic_staff_users
+                 SET whatsapp_opted_in = 0, whatsapp_opted_in_at = NULL
+                 WHERE whatsapp_phone_e164 = :phone_e164'
+            );
+            $staffOptOut->execute([':phone_e164' => $phone]);
+            $cancelReminders = $pdo->prepare(
+                "UPDATE clinic_whatsapp_messages SET status = 'cancelled', patient_name = ''
+                 WHERE phone_e164 = :phone_e164 AND status IN ('pending', 'retry')"
+            );
+            $cancelReminders->execute([':phone_e164' => $phone]);
+            $cancelBotReplies = $pdo->prepare(
+                "UPDATE clinic_whatsapp_bot_replies SET status = 'cancelled'
+                 WHERE phone_e164 = :phone_e164 AND status IN ('pending', 'retry')"
+            );
+            $cancelBotReplies->execute([':phone_e164' => $phone]);
+            $pdo->commit();
+            return;
+        }
+
+        $isReminderRequest = clinic_whatsapp_inbox_is_reminder_request($message);
+        if ($isReminderRequest) {
+            $contextMessageId = clean_line($message['context']['id'] ?? '');
+            if ($contextMessageId !== '') {
+                $rescheduleAppointment = $pdo->prepare(
+                    "SELECT a.appointment_id, a.patient_name, a.appointment_at_utc
+                     FROM clinic_whatsapp_messages m
+                     JOIN clinic_whatsapp_appointments a ON a.appointment_id = m.appointment_id
+                     WHERE m.whatsapp_message_id = :message_id
+                       AND m.audience = 'patient'
+                       AND m.status = 'sent'
+                       AND a.phone_e164 = :phone_e164
+                       AND a.status = 'Confirmed'
+                       AND a.appointment_at_utc = m.appointment_at_utc
+                       AND a.appointment_at_utc > UTC_TIMESTAMP()
+                     LIMIT 1
+                     FOR UPDATE"
+                );
+                $rescheduleAppointment->execute([
+                    ':message_id' => $contextMessageId,
+                    ':phone_e164' => $phone,
+                ]);
+                $appointment = $rescheduleAppointment->fetch();
+                if ($appointment) {
+                    $pendingRequest = $pdo->prepare(
+                        "SELECT id FROM clinic_whatsapp_reschedule_requests
+                         WHERE appointment_id = :appointment_id AND status = 'pending'
+                         LIMIT 1"
+                    );
+                    $pendingRequest->execute([':appointment_id' => $appointment['appointment_id']]);
+                    $requestStatus = $pendingRequest->fetchColumn() === false ? 'pending' : 'duplicate';
+                    $createRequest = $pdo->prepare(
+                        'INSERT IGNORE INTO clinic_whatsapp_reschedule_requests
+                           (appointment_id, patient_phone_e164, patient_name, original_appointment_at_utc, inbound_message_id, status)
+                         VALUES
+                           (:appointment_id, :phone_e164, :patient_name, :appointment_at_utc, :inbound_message_id, :status)'
+                    );
+                    $createRequest->execute([
+                        ':appointment_id' => $appointment['appointment_id'],
+                        ':phone_e164' => $phone,
+                        ':patient_name' => (string)$appointment['patient_name'],
+                        ':appointment_at_utc' => $appointment['appointment_at_utc'],
+                        ':inbound_message_id' => $eventId,
+                        ':status' => $requestStatus,
+                    ]);
+                }
+            }
+        }
+
+        $state = $pdo->prepare(
+            'SELECT bot_last_reply_at FROM clinic_whatsapp_conversations WHERE id = :id LIMIT 1 FOR UPDATE'
+        );
+        $state->execute([':id' => $conversationId]);
+        $lastBotReplyAt = $state->fetchColumn();
+        $replyDue = $intent !== 'unknown'
+            || !$lastBotReplyAt
+            || strtotime((string)$lastBotReplyAt . ' UTC') <= time() - 900;
+        if ($replyDue) {
+            $reply = clinic_whatsapp_inbox_bot_reply($intent, $isReminderRequest);
+            $payload = [
+                'messaging_product' => 'whatsapp',
+                'recipient_type' => 'individual',
+                'to' => $from,
+            ] + $reply['content'];
+            $queue = $pdo->prepare(
+                "INSERT IGNORE INTO clinic_whatsapp_bot_replies
+                   (conversation_id, inbound_message_id, phone_e164, message_type, body, payload_json, status)
+                 VALUES (:conversation_id, :inbound_message_id, :phone_e164, :message_type, :body, :payload_json, 'pending')"
+            );
+            $queue->execute([
+                ':conversation_id' => $conversationId,
+                ':inbound_message_id' => $eventId,
+                ':phone_e164' => $phone,
+                ':message_type' => $reply['type'],
+                ':body' => $reply['body'],
+                ':payload_json' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            ]);
+            if ($queue->rowCount() > 0) {
+                $queueId = (int)$pdo->lastInsertId();
+                $outbound = $pdo->prepare(
+                    "INSERT INTO clinic_whatsapp_inbox_messages
+                       (conversation_id, direction, message_type, body, status, created_at)
+                     VALUES (:conversation_id, 'outbound', :message_type, :body, 'queued', UTC_TIMESTAMP())"
+                );
+                $outbound->execute([
+                    ':conversation_id' => $conversationId,
+                    ':message_type' => $reply['type'],
+                    ':body' => $reply['body'],
+                ]);
+                $link = $pdo->prepare(
+                    'UPDATE clinic_whatsapp_bot_replies SET inbox_message_id = :inbox_message_id WHERE id = :id'
+                );
+                $link->execute([
+                    ':inbox_message_id' => (int)$pdo->lastInsertId(),
+                    ':id' => $queueId,
+                ]);
+                $setBotState = $pdo->prepare(
+                    'UPDATE clinic_whatsapp_conversations
+                     SET intent = :intent, bot_last_reply_at = UTC_TIMESTAMP()
+                     WHERE id = :id'
+                );
+                $setBotState->execute([
+                    ':intent' => $intent === 'unknown' ? '' : $intent,
+                    ':id' => $conversationId,
+                ]);
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
+}
+
+function clinic_whatsapp_inbox_window_expiry($timestamp): string
+{
+    $value = filter_var($timestamp, FILTER_VALIDATE_INT);
+    $occurredAt = $value !== false && $value > 0 ? $value : time();
+    return gmdate('Y-m-d H:i:s', $occurredAt + 86400);
+}
+
+function clinic_whatsapp_inbox_truncate(string $value, int $maxCharacters): string
+{
+    if ($maxCharacters <= 0) {
+        return '';
+    }
+    if (function_exists('mb_substr')) {
+        return mb_substr($value, 0, $maxCharacters, 'UTF-8');
+    }
+    if (preg_match('/^.{0,' . $maxCharacters . '}/us', $value, $matches) === 1) {
+        return $matches[0];
+    }
+    return '';
+}
+
+function clinic_whatsapp_inbox_window_is_open(string $expiresAt, ?int $now = null): bool
+{
+    $expiry = strtotime($expiresAt . ' UTC');
+    return $expiry !== false && $expiry > ($now ?? time());
+}

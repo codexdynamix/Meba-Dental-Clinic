@@ -11,6 +11,7 @@
 html,
 body {
   overflow-x: clip;
+  overscroll-behavior-x: none;
 }
 
 .app-shell,
@@ -677,6 +678,29 @@ button.tooth {
   width: min(480px, calc(100% - 32px));
 }
 
+.modal input[type="checkbox"] {
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 18px;
+  accent-color: var(--lavender);
+}
+
+.modal .field-checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+.modal .field-checkbox-label span {
+  min-width: 0;
+  flex: 1;
+}
+
 .modal-heading {
   padding: 12px 12px 10px 14px;
 }
@@ -873,18 +897,17 @@ button.tooth {
 
   .week-calendar {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 50%;
-    grid-template-columns: none;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    overscroll-behavior-x: contain;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+    scroll-snap-type: none;
   }
 
   .week-day {
     min-width: 0;
-    min-height: 280px;
-    scroll-snap-align: start;
+    min-height: 0;
+    scroll-snap-align: none;
   }
 
   .week-appointment,
@@ -1096,21 +1119,20 @@ button.tooth {
 
   .week-calendar {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 100%;
-    grid-template-columns: none;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    overscroll-behavior-x: contain;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+    scroll-snap-type: none;
   }
 
   .week-day {
     min-width: 0;
     width: 100%;
-    min-height: 200px;
-    scroll-snap-align: start;
-    border-right: 0.5px solid var(--line);
-    border-bottom: 0;
+    min-height: 0;
+    scroll-snap-align: none;
+    border-right: 0;
+    border-bottom: 0.5px solid var(--line);
   }
 
   .week-day-header {
@@ -1380,6 +1402,15 @@ button.tooth {
     right: var(--inset);
     left: var(--inset);
     width: auto;
+    max-height: calc(100dvh - 70px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .account-dropdown {
+    max-height: calc(100dvh - 82px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .tabbar {
@@ -1416,6 +1447,53 @@ button.tooth {
     flex: 1 1 100%;
   }
 
+  .chart-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+    padding-bottom: 4px;
+  }
+
+  .chart-tab {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 auto;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .provider-switch {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .tooth-chart {
+    overflow-x: hidden;
+    padding: 14px 8px;
+  }
+
+  .tooth-row {
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+    gap: 1px;
+  }
+
+  button.tooth {
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    padding: 0;
+    font-size: clamp(7px, 2.2vw, 9px);
+  }
+
+  .tooth-editor {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .tooth-editor select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   dialog.modal {
     border-radius: 16px 16px 0 0;
   }
@@ -1427,10 +1505,8 @@ button.tooth {
 
 @media (max-width: 380px) {
   .metrics-grid,
-  .billing-highlight,
-  .prescription-detail-grid,
-  .inventory-detail-grid {
-    grid-template-columns: 1fr 1fr;
+  .billing-highlight {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .heading-actions .button {
@@ -1444,11 +1520,291 @@ button.tooth {
   .month-day {
     min-height: 52px;
   }
+
+  .invoice-line-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .invoice-line-row .field.full {
+    grid-column: auto;
+  }
 }
 
 @media (min-width: 1100px) and (max-width: 1280px) {
   .dashboard-grid,
   .calendar-dashboard {
     grid-template-columns: minmax(0, 1.45fr) minmax(220px, 0.7fr);
+  }
+}
+
+@media (max-width: 699px) {
+  html,
+  body,
+  .clinic-host,
+  .app-shell,
+  .main-area,
+  .page-content {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .page-content > *,
+  .page-heading > *,
+  .heading-actions > *,
+  .dashboard-grid > *,
+  .calendar-dashboard > *,
+  .panel-header > *,
+  .toolbar > *,
+  .metric-card,
+  .billing-box,
+  .panel,
+  .role-grid > *,
+  .account-page-grid > *,
+  .settings-page-grid > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .page-content {
+    overflow-x: clip;
+    padding-left: max(var(--inset), env(safe-area-inset-left));
+    padding-right: max(var(--inset), env(safe-area-inset-right));
+  }
+
+  .page-heading {
+    align-items: stretch;
+  }
+
+  .heading-actions {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .heading-actions .button,
+  .button,
+  .select-control {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  .button:hover {
+    transform: none;
+    box-shadow: none;
+  }
+
+  .field,
+  .field input,
+  .field select,
+  .field textarea,
+  .search-box,
+  .search-box input,
+  .report-controls label,
+  .report-controls input,
+  .report-controls select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .field input,
+  .field select,
+  .field textarea,
+  .report-controls input,
+  .report-controls select {
+    width: 100%;
+  }
+
+  .form-grid {
+    min-height: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form-grid > .full {
+    grid-column: 1 / -1;
+  }
+
+  dialog.modal[open] {
+    position: fixed;
+    top: 50%;
+    right: auto;
+    bottom: auto;
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    width: min(480px, calc(100vw - 32px));
+    max-width: 100%;
+    height: auto;
+    max-height: min(
+      68dvh,
+      calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px)
+    );
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 18px;
+    transform: translate(-50%, -50%);
+    animation: none;
+  }
+
+  .modal form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    overflow: hidden;
+    padding: 0;
+  }
+
+  .modal form::before {
+    display: none;
+  }
+
+  .modal-heading {
+    flex: 0 0 auto;
+    gap: 8px;
+    padding-top: 12px;
+    padding-left: 14px;
+    padding-right: 10px;
+  }
+
+  .modal-heading > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .form-grid {
+    flex: 1 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 14px 8px;
+  }
+
+  .form-error {
+    flex: 0 0 auto;
+    overflow-wrap: anywhere;
+  }
+
+  .modal-actions {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .modal-actions .button {
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+
+  .account-dropdown {
+    position: fixed;
+    top: calc(54px + env(safe-area-inset-top));
+    right: max(var(--inset), env(safe-area-inset-right));
+    left: auto;
+    width: min(
+      340px,
+      calc(
+        100% - max(var(--inset), env(safe-area-inset-left)) -
+          max(var(--inset), env(safe-area-inset-right))
+      )
+    );
+    box-sizing: border-box;
+  }
+
+  .tabbar {
+    box-sizing: border-box;
+    max-width: calc(100vw - 2 * var(--inset));
+    overscroll-behavior-x: none;
+  }
+
+  .tabbar-item,
+  .tabbar .nav-item {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .tabbar-item span {
+    max-width: 100%;
+  }
+
+  .toast {
+    left: 50%;
+    right: auto;
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--inset));
+    overflow-wrap: anywhere;
+    transform: translateX(-50%);
+  }
+
+  .table-wrap td.card-actions .table-action,
+  .table-wrap td.card-actions .button {
+    min-height: 38px;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .inbox-thread,
+  .whatsapp-inbox-layout,
+  .inbox-template-panel,
+  .inbox-template-form {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .whatsapp-inbox-layout {
+    min-height: 0;
+  }
+
+  .inbox-conversation-list {
+    max-height: min(220px, 30dvh);
+  }
+
+  .inbox-thread {
+    min-height: 0;
+  }
+
+  .inbox-message-list {
+    min-height: 160px;
+    max-height: min(38dvh, 320px);
+  }
+}
+
+@media (max-width: 380px) {
+  .page-content {
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form-grid > .full {
+    grid-column: auto;
+  }
+
+  .metrics-grid,
+  .billing-highlight {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tabbar {
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    max-width: none;
+  }
+
+  .modal-actions .button {
+    flex-basis: 100%;
   }
 }

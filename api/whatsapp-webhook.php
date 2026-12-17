@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/whatsapp-reminders-lib.php';
+require_once __DIR__ . '/whatsapp-inbox-lib.php';
 
 $cfg = get_app_config();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -58,39 +60,18 @@ try {
             }
 
             foreach (($value['messages'] ?? []) as $message) {
-                $text = strtoupper(trim((string)($message['text']['body'] ?? '')));
-                if (!in_array($text, ['STOP', 'STOP ALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT'], true)) {
+                if (!is_array($message)) {
                     continue;
                 }
-                $from = preg_replace('/\D+/', '', (string)($message['from'] ?? '')) ?? '';
+                $fromValue = $message['from'] ?? '';
+                $from = preg_replace('/\D+/', '', is_string($fromValue) ? $fromValue : '') ?? '';
                 if (strlen($from) < 8 || strlen($from) > 15) {
                     continue;
                 }
                 $phone = '+' . $from;
-                $eventId = clean_line($message['id'] ?? '');
-                if ($eventId !== '') {
-                    $event = $pdo->prepare(
-                        'INSERT IGNORE INTO clinic_whatsapp_consent_events (event_id, phone_e164, action, source)
-                         VALUES (:event_id, :phone_e164, \'opt_out\', \'whatsapp-inbound\')'
-                    );
-                    $event->execute([':event_id' => $eventId, ':phone_e164' => $phone]);
-                    if ($event->rowCount() === 0) {
-                        continue;
-                    }
-                }
-                $optOut = $pdo->prepare(
-                    'INSERT INTO clinic_whatsapp_consents
-                      (phone_e164, opted_in, consent_source, opted_out_at)
-                     VALUES (:phone_e164, 0, \'whatsapp-inbound\', NOW())
-                     ON DUPLICATE KEY UPDATE
-                      opted_in = 0, consent_source = \'whatsapp-inbound\', opted_out_at = NOW()'
-                );
-                $optOut->execute([':phone_e164' => $phone]);
-                $cancel = $pdo->prepare(
-                    'UPDATE clinic_whatsapp_messages SET status = \'cancelled\'
-                     WHERE phone_e164 = :phone_e164 AND status IN (\'pending\', \'retry\')'
-                );
-                $cancel->execute([':phone_e164' => $phone]);
+                $messageIdValue = $message['id'] ?? '';
+                $eventId = clean_line(is_string($messageIdValue) ? $messageIdValue : '');
+                clinic_whatsapp_inbox_store_inbound($pdo, $value, $message, $from, $phone, $eventId);
             }
 
             foreach (($value['statuses'] ?? []) as $status) {
@@ -104,6 +85,36 @@ try {
                      WHERE whatsapp_message_id = :message_id'
                 );
                 $update->execute([':provider_status' => $state, ':message_id' => $messageId]);
+                $inboxStatus = $pdo->prepare(
+                    'UPDATE clinic_whatsapp_inbox_messages
+                     SET status = :status,
+                         last_error = CASE WHEN :failure_status = \'failed\' THEN :error ELSE last_error END
+                     WHERE whatsapp_message_id = :message_id'
+                );
+                $statusErrors = $status['errors'] ?? [];
+                $statusErrorItem = $statusErrors[0] ?? [];
+                $statusErrorValue = is_array($statusErrorItem)
+                    ? ($statusErrorItem['title'] ?? $statusErrorItem['message'] ?? '')
+                    : '';
+                $statusError = is_string($statusErrorValue) ? $statusErrorValue : '';
+                $inboxStatus->execute([
+                    ':status' => $state,
+                    ':failure_status' => $state,
+                    ':error' => clinic_whatsapp_inbox_truncate(clean_line($statusError), 255),
+                    ':message_id' => $messageId,
+                ]);
+                $botReplyStatus = $pdo->prepare(
+                    'UPDATE clinic_whatsapp_bot_replies
+                     SET status = :status,
+                         last_error = CASE WHEN :failure_status = \'failed\' THEN :error ELSE last_error END
+                     WHERE whatsapp_message_id = :message_id'
+                );
+                $botReplyStatus->execute([
+                    ':status' => $state,
+                    ':failure_status' => $state,
+                    ':error' => clinic_whatsapp_inbox_truncate(clean_line($statusError), 255),
+                    ':message_id' => $messageId,
+                ]);
             }
         }
     }
