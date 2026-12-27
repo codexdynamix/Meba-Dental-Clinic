@@ -17,14 +17,20 @@ The integration is **off by default**. Add these values only to the private serv
 - `whatsapp_phone_number_id`: the ID for the registered MEBA phone number (not the displayed phone number).
 - `whatsapp_app_secret`: the Meta app secret used to validate webhook signatures.
 - `whatsapp_webhook_verify_token`: a random secret chosen for webhook verification.
-- `whatsapp_patient_template_name`, `whatsapp_provider_template_name`, and `whatsapp_staff_template_name`: each must exactly match its separately approved Meta Utility template.
-- `whatsapp_time_proposal_template_name`, `whatsapp_reschedule_confirmation_template_name`, `whatsapp_cancellation_confirmation_template_name`, and `whatsapp_booking_confirmation_template_name`: exact names of the four approved patient update templates. Leave every template name unset until Meta approves that template.
+- `whatsapp_patient_template_name`: `meba_patient_appointment_reminder`.
+- `whatsapp_provider_template_name`: `meba_provider_appointment_alert`.
+- `whatsapp_staff_template_name`: `meba_staff_appointment_alert`.
+- `whatsapp_time_proposal_template_name`: `meba_patient_time_proposal`.
+- `whatsapp_reschedule_confirmation_template_name`: `meba_patient_reschedule_confirmation`.
+- `whatsapp_cancellation_confirmation_template_name`: `meba_patient_cancellation_confirmation`.
+- `whatsapp_booking_confirmation_template_name`: `meba_patient_booking_confirmation`.
+- Keep these values in the private server config; template names are not credentials, but never put access tokens or app secrets in the repository.
 - `whatsapp_template_language`: the language code used by all configured templates.
 - `whatsapp_graph_api_version`: supported Graph API version, for example `v24.0`.
 - `whatsapp_default_country_code`: defaults to `+91` for 10-digit Indian numbers.
 - `clinic_timezone`: defaults to `Asia/Kolkata`.
 
-Seven MEBA templates have been submitted to Meta and were last verified as **In review**: `meba_patient_appointment_reminder`, `meba_provider_appointment_alert`, `meba_staff_appointment_alert`, `meba_patient_time_proposal`, `meba_patient_reschedule_confirmation`, `meba_patient_cancellation_confirmation`, and `meba_patient_booking_confirmation`. In-review templates cannot be used for production sends. Meta may reject or request edits; configure a name only after the matching template is approved. Patient reminders use local date and time as two text parameters. Provider and staff alerts use patient name, local date, and local time as three parameters; they contain no procedure or clinical notes.
+All seven MEBA templates were verified in WhatsApp Manager on 2026-12-27 as **Active - Quality pending**. They are approved for use; their quality rating has not yet been assigned. Patient reminders use local date and time as two text parameters. Provider and staff alerts use patient name, local date, and local time as three parameters; they contain no procedure or clinical notes.
 
 The patient reminder uses local date and time as `{{1}}` and `{{2}}` and includes a “Request reschedule” quick-reply button with payload `request_reschedule`. The webhook creates a pending staff request only when that reply is in context of a matching, sent reminder for a still-confirmed upcoming appointment.
 
@@ -51,7 +57,11 @@ Every inbound conversation is marked for human handling. The bot classifies comm
 
 Staff must verify appointment availability and agree a time with the patient before manually changing the schedule; the inbox bot does not book, reschedule, or select appointment times. Staff replies are sent through the clinic's configured WhatsApp Business number, never a staff member's personal number. Free-form replies are disabled after the WhatsApp 24-hour customer-service window expires; restarting a conversation then requires an approved WhatsApp template. The inbox template workflow supports the four patient appointment updates described above and is separately gated by template configuration and recorded opt-in.
 
-Inbound delivery and outbound replies require the live Meta webhook, a registered phone number, a valid access token, and `whatsapp_enabled=true`. Keep sending disabled until Meta registration, billing, webhook verification, and the clinic's operational checks are complete. Inbox message content is stored on the clinic server; no automated deletion/retention policy is implemented yet, so the clinic must define one before production use. This code change does not deploy the inbox, register the number, enable sending, or send a test message.
+Inbound delivery and outbound replies require the live Meta webhook, a registered phone number, a valid access token, and `whatsapp_enabled=true`. Keep sending disabled until Meta registration, billing, webhook verification, and the clinic's operational checks are complete. Inbox message content is stored on the clinic server; no automated deletion/retention policy is implemented yet, so the clinic must define one before production use.
+
+### Current production rollout status
+
+The WhatsApp inbox is deployed to Hostinger. A read-only production check on 2026-12-27 reported `sendingEnabled=false` and all four patient-update templates unavailable, which means the private server configuration is not ready for sending. Configure the seven exact template names above and verify the Meta credentials, phone-number ID, webhook, and cron privately before enabling sends. No WhatsApp test message has been sent. The current status response intentionally does not reveal which private credential or send gate is missing.
 
 The backoffice appointment form includes an unchecked patient-consent confirmation. Only an explicit confirmation makes an authenticated server request to record an opt-in event; appointment sync cannot change consent state, so replaying an old event cannot undo a later STOP. Patient reminders require that patient opt-in. Provider and staff reminders require a separate owner-recorded opt-in and a WhatsApp number on the staff account. Provider matching uses the appointment's assigned provider name and an active provider account; clinic-team alerts go to opted-in Practice owner and Front desk accounts, excluding the assigned provider. All three groups use the 24-hour and 2-hour offsets.
 
