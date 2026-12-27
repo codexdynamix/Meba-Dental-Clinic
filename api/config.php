@@ -47,7 +47,7 @@ function get_app_config(): array
         'staff_setup_token' => (string)($local['staff_setup_token'] ?? getenv('STAFF_SETUP_TOKEN') ?: ''),
         'whatsapp_enabled' => filter_var($local['whatsapp_enabled'] ?? getenv('WHATSAPP_ENABLED') ?: false, FILTER_VALIDATE_BOOLEAN),
         'whatsapp_access_token' => (string)($local['whatsapp_access_token'] ?? getenv('WHATSAPP_ACCESS_TOKEN') ?: ''),
-        'whatsapp_phone_number_id' => (string)($local['whatsapp_phone_number_id'] ?? getenv('WHATSAPP_PHONE_NUMBER_ID') ?: ''),
+        'whatsapp_phone_number_id' => (string)(($local['whatsapp_phone_number_id'] ?? getenv('WHATSAPP_PHONE_NUMBER_ID')) ?: '1477636402105721'),
         'whatsapp_app_secret' => (string)($local['whatsapp_app_secret'] ?? getenv('WHATSAPP_APP_SECRET') ?: ''),
         'whatsapp_webhook_verify_token' => (string)($local['whatsapp_webhook_verify_token'] ?? getenv('WHATSAPP_WEBHOOK_VERIFY_TOKEN') ?: ''),
         'whatsapp_patient_template_name' => trim((string)($local['whatsapp_patient_template_name'] ?? getenv('WHATSAPP_PATIENT_TEMPLATE_NAME') ?: 'meba_patient_appointment_reminder')),

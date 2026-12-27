@@ -14,7 +14,7 @@ The integration is **off by default**. Add these values only to the private serv
 
 - `whatsapp_enabled`: `true` only after all Meta setup below is complete.
 - `whatsapp_access_token`: a production WhatsApp Cloud API access token.
-- `whatsapp_phone_number_id`: the ID for the registered MEBA phone number (not the displayed phone number).
+- `whatsapp_phone_number_id`: defaults to the phone-number ID currently registered for MEBA in Meta; private config/environment can override it if the clinic changes numbers.
 - `whatsapp_app_secret`: the Meta app secret used to validate webhook signatures.
 - `whatsapp_webhook_verify_token`: a random secret chosen for webhook verification.
 - Approved template names default to the seven Meta-approved MEBA templates listed below. Private config/environment values can override them if Meta renames or replaces a template.
