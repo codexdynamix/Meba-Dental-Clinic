@@ -173,6 +173,42 @@ function clinic_whatsapp_inbox_template_definitions(array $config): array
     ];
 }
 
+function clinic_whatsapp_inbox_configuration_status(array $config): array
+{
+    $isConfigured = static function (string $key) use ($config): bool {
+        $value = $config[$key] ?? null;
+        return is_string($value) && trim($value) !== '';
+    };
+    $allConfigured = static function (array $keys) use ($isConfigured): bool {
+        foreach ($keys as $key) {
+            if (!$isConfigured($key)) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    return [
+        'whatsappEnabled' => (bool)($config['whatsapp_enabled'] ?? false),
+        'accessTokenConfigured' => $isConfigured('whatsapp_access_token'),
+        'phoneNumberIdConfigured' => $isConfigured('whatsapp_phone_number_id'),
+        'appSecretConfigured' => $isConfigured('whatsapp_app_secret'),
+        'webhookVerifyTokenConfigured' => $isConfigured('whatsapp_webhook_verify_token'),
+        'curlAvailable' => function_exists('curl_init'),
+        'reminderTemplatesConfigured' => $allConfigured([
+            'whatsapp_patient_template_name',
+            'whatsapp_provider_template_name',
+            'whatsapp_staff_template_name',
+        ]),
+        'appointmentUpdateTemplatesConfigured' => $allConfigured([
+            'whatsapp_time_proposal_template_name',
+            'whatsapp_reschedule_confirmation_template_name',
+            'whatsapp_cancellation_confirmation_template_name',
+            'whatsapp_booking_confirmation_template_name',
+        ]),
+    ];
+}
+
 function clinic_whatsapp_inbox_template_payload(
     string $phone,
     string $templateKey,

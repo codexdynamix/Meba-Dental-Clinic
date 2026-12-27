@@ -63,6 +63,36 @@ expect_inbox(
     'The handoff acknowledgment must not claim staff were notified.'
 );
 
+$configurationStatus = clinic_whatsapp_inbox_configuration_status([
+    'whatsapp_enabled' => false,
+    'whatsapp_access_token' => 'private-access-token',
+    'whatsapp_phone_number_id' => 'private-phone-number-id',
+    'whatsapp_app_secret' => 'private-app-secret',
+    'whatsapp_webhook_verify_token' => 'private-verify-token',
+    'whatsapp_patient_template_name' => 'meba_patient_appointment_reminder',
+    'whatsapp_provider_template_name' => 'meba_provider_appointment_alert',
+    'whatsapp_staff_template_name' => 'meba_staff_appointment_alert',
+    'whatsapp_time_proposal_template_name' => 'meba_patient_time_proposal',
+    'whatsapp_reschedule_confirmation_template_name' => 'meba_patient_reschedule_confirmation',
+    'whatsapp_cancellation_confirmation_template_name' => 'meba_patient_cancellation_confirmation',
+    'whatsapp_booking_confirmation_template_name' => 'meba_patient_booking_confirmation',
+]);
+expect_inbox(
+    !$configurationStatus['whatsappEnabled']
+        && $configurationStatus['accessTokenConfigured']
+        && $configurationStatus['phoneNumberIdConfigured']
+        && $configurationStatus['appSecretConfigured']
+        && $configurationStatus['webhookVerifyTokenConfigured']
+        && $configurationStatus['reminderTemplatesConfigured']
+        && $configurationStatus['appointmentUpdateTemplatesConfigured'],
+    'Configuration readiness should report only boolean presence and preserve the disabled send gate.'
+);
+expect_inbox(
+    !in_array('private-access-token', $configurationStatus, true)
+        && !in_array('private-app-secret', $configurationStatus, true),
+    'Configuration readiness must never return credential values.'
+);
+
 $templatePayload = clinic_whatsapp_inbox_template_payload(
     '+911234567890',
     'time_proposal',

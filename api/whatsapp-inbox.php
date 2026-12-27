@@ -165,6 +165,7 @@ try {
         foreach ($templateDefinitions as $key => $definition) {
             $templateAvailability[$key] = $definition['name'] !== '';
         }
+        $configurationStatus = clinic_whatsapp_inbox_configuration_status($cfg);
         $patientOptedIn = false;
         $appointments = [];
         if ($selectedConversation) {
@@ -202,10 +203,11 @@ try {
             'templateAvailability' => $templateAvailability,
             'patientOptedIn' => $patientOptedIn,
             'appointments' => $appointments,
-            'sendingEnabled' => (bool)$cfg['whatsapp_enabled']
-                && $cfg['whatsapp_access_token'] !== ''
-                && $cfg['whatsapp_phone_number_id'] !== ''
-                && function_exists('curl_init'),
+            'sendingEnabled' => $configurationStatus['whatsappEnabled']
+                && $configurationStatus['accessTokenConfigured']
+                && $configurationStatus['phoneNumberIdConfigured']
+                && $configurationStatus['curlAvailable'],
+            'configurationStatus' => $isManager ? $configurationStatus : null,
         ]);
     }
 
