@@ -4,7 +4,7 @@
 :root {
   --inset: 24px;
   --card-radius: 14px;
-  --control-h: 34px;
+  --modal-form-columns: minmax(0, 1fr);
   --stack: 12px;
 }
 
@@ -58,11 +58,11 @@ body {
 }
 
 .nav-item {
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 10px;
   gap: 8px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .nav-icon {
@@ -87,9 +87,9 @@ body {
 }
 
 .sign-out-button {
-  min-height: 34px;
+  min-height: 44px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .topbar,
@@ -106,7 +106,7 @@ body {
 }
 
 .breadcrumb {
-  font-size: 13px;
+  font-size: 14px;
   min-width: 0;
 }
 
@@ -115,7 +115,7 @@ body {
 }
 
 .today-label {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .billing-notification-toggle,
@@ -135,7 +135,7 @@ body {
 .privacy-note {
   padding-top: 0;
   padding-bottom: 18px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .page-heading {
@@ -146,7 +146,7 @@ body {
 
 .eyebrow {
   margin-bottom: 4px;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 h1 {
@@ -157,7 +157,7 @@ h1 {
 
 .heading-subtitle {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
 }
 
@@ -166,17 +166,17 @@ h1 {
 }
 
 .button {
-  min-height: var(--control-h);
-  padding: 6px 12px;
+  min-height: var(--control-height);
+  padding: 10px 14px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .button-small {
-  min-height: 30px;
+  min-height: 40px;
   padding: 4px 10px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .metrics-grid,
@@ -356,16 +356,14 @@ h1 {
 }
 
 .search-box {
-  min-height: var(--control-h);
+  min-height: var(--control-height);
   min-width: 0;
   padding: 0 10px;
   border-radius: 10px;
 }
 
 .select-control {
-  min-height: var(--control-h);
   border-radius: 10px;
-  font-size: 13px;
 }
 
 .summary-strip {
@@ -385,19 +383,19 @@ h1 {
 }
 
 .table-wrap th {
-  font-size: 10.5px;
-}
-
-.table-wrap td {
-  font-size: 12.5px;
-}
-
-.table-primary {
   font-size: 13px;
 }
 
+.table-wrap td {
+  font-size: 14px;
+}
+
+.table-primary {
+  font-size: 14px;
+}
+
 .table-sub {
-  font-size: 11px;
+  font-size: 13px;
   margin-top: 2px;
 }
 
@@ -417,9 +415,9 @@ h1 {
 }
 
 .chart-tab {
-  min-height: 36px;
+  min-height: var(--control-height);
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .view-switch {
@@ -517,10 +515,8 @@ h1 {
   padding: 12px;
 }
 
-.report-controls label,
-.report-controls > span {
-  font-size: 12px;
-}
+.report-controls label { font-size: 14px; }
+.report-controls > span { font-size: 13px; }
 
 .report-controls .select-control,
 .report-controls input {
@@ -675,7 +671,76 @@ button.tooth {
 }
 
 .modal {
-  width: min(480px, calc(100% - 32px));
+  width: min(600px, calc(100vw - 48px));
+  max-height: min(760px, calc(100dvh - 40px));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 1051px) {
+  :root {
+    --modal-form-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.modal form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  overflow: hidden;
+  padding: 0;
+}
+
+.modal-heading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 14px 12px 16px;
+}
+
+.modal-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.modal-close {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+}
+
+.form-grid {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: var(--modal-form-columns);
+  gap: 10px 12px;
+  align-content: start;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px 6px;
+}
+
+.form-grid > .full {
+  grid-column: 1 / -1;
+}
+
+.modal-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px 12px;
 }
 
 .modal input[type="checkbox"] {
@@ -701,30 +766,98 @@ button.tooth {
   flex: 1;
 }
 
-.modal-heading {
-  padding: 12px 12px 10px 14px;
-}
-
-.modal-heading h2 {
-  font-size: 16px;
-}
-
-.form-grid {
-  gap: 8px 10px;
-  padding: 12px 14px 4px;
-}
-
-.field input,
-.field select,
-.field textarea {
-  min-height: 34px;
-  padding: 7px 10px;
-  font-size: 13px;
-}
-
 .invoice-line-row {
   gap: 8px;
   padding: 8px;
+}
+
+@media (max-width: 699px) {
+  dialog.modal[open] {
+    position: fixed;
+    inset: auto 0 0;
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top) - 8px));
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 20px 20px 0 0;
+    transform: none;
+    animation: none;
+  }
+
+  .modal form {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+
+  .modal form::before {
+    content: "";
+    display: block;
+    flex: 0 0 4px;
+    width: 32px;
+    height: 4px;
+    margin: 8px auto 0;
+    border-radius: 4px;
+    background: rgba(23, 36, 69, 0.16);
+  }
+
+  .modal-heading {
+    gap: 8px;
+    padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+  }
+
+  .modal-close {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+
+  .form-grid {
+    padding: 12px 16px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .form-error {
+    flex: 0 0 auto;
+    overflow-wrap: anywhere;
+    padding: 0 16px;
+  }
+
+  .modal-actions {
+    position: relative;
+    z-index: 1;
+    padding: 12px max(16px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+  }
+
+  .modal-actions .button {
+    flex: 1 1 120px;
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  .invoice-line-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .invoice-line-row .invoice-line-remove {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 380px) {
+  .modal-actions .button {
+    flex-basis: 100%;
+  }
 }
 
 .toast {
@@ -925,7 +1058,6 @@ button.tooth {
   :root {
     --inset: 12px;
     --card-radius: 12px;
-    --control-h: 36px;
     --stack: 10px;
   }
 
@@ -989,11 +1121,11 @@ button.tooth {
   }
 
   h1 {
-    font-size: 18px;
+    font-size: 20px;
   }
 
   .heading-subtitle {
-    font-size: 12.5px;
+    font-size: 14px;
   }
 
   .heading-actions {
@@ -1006,9 +1138,9 @@ button.tooth {
   .heading-actions .button {
     flex: 1 1 calc(50% - 4px);
     width: auto;
-    min-height: 36px;
+    min-height: 44px;
     padding: 7px 10px;
-    font-size: 12.5px;
+    font-size: 14px;
   }
 
   .metric-card,
@@ -1018,7 +1150,7 @@ button.tooth {
 
   .metric-top,
   .billing-box span {
-    font-size: 11px;
+    font-size: 13px;
   }
 
   .metric-value,
@@ -1028,7 +1160,7 @@ button.tooth {
 
   .metric-foot,
   .billing-box small {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .panel-header {
@@ -1036,11 +1168,11 @@ button.tooth {
   }
 
   .panel-header h2 {
-    font-size: 13.5px;
+    font-size: 16px;
   }
 
   .panel-header p {
-    font-size: 11.5px;
+    font-size: 13px;
   }
 
   .calendar-legend {
@@ -1059,9 +1191,9 @@ button.tooth {
   }
 
   .provider-switch button {
-    min-height: 32px;
+    min-height: 44px;
     padding: 6px 10px;
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .calendar-appointment {
@@ -1103,8 +1235,8 @@ button.tooth {
 
   .view-switch button {
     flex: 1;
-    min-height: 32px;
-    font-size: 12.5px;
+    min-height: 44px;
+    font-size: 14px;
   }
 
   .appointment-view-toolbar {
@@ -1254,7 +1386,7 @@ button.tooth {
     padding: 0;
     border: 0;
     text-align: left;
-    font-size: 12.5px;
+    font-size: 14px;
     white-space: normal;
   }
 
@@ -1264,7 +1396,7 @@ button.tooth {
     width: auto;
     padding: 0;
     color: #8e8e93;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 650;
     letter-spacing: 0.04em;
     text-align: left;
@@ -1333,12 +1465,12 @@ button.tooth {
     flex: 0 1 auto;
     align-items: center;
     justify-content: center;
-    min-height: 32px;
+    min-height: 44px;
     padding: 6px 10px;
     border: 0;
     border-radius: 8px;
     background: #f2f2f7;
-    font-size: 12.5px;
+    font-size: 14px;
   }
 
   .table-wrap td.card-actions .action-primary {
@@ -1367,9 +1499,9 @@ button.tooth {
   }
 
   .chart-tab {
-    min-height: 36px;
+    min-height: 44px;
     padding: 8px 11px;
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .prescription-summary-details {
@@ -1494,10 +1626,6 @@ button.tooth {
     max-width: 100%;
   }
 
-  dialog.modal {
-    border-radius: 16px 16px 0 0;
-  }
-
   .privacy-note {
     padding-bottom: 10px;
   }
@@ -1616,95 +1744,6 @@ button.tooth {
     width: 100%;
   }
 
-  .form-grid {
-    min-height: 0;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .form-grid > .full {
-    grid-column: 1 / -1;
-  }
-
-  dialog.modal[open] {
-    position: fixed;
-    top: 50%;
-    right: auto;
-    bottom: auto;
-    left: 50%;
-    display: flex;
-    flex-direction: column;
-    width: min(480px, calc(100vw - 32px));
-    max-width: 100%;
-    height: auto;
-    max-height: min(
-      68dvh,
-      calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px)
-    );
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    border-radius: 18px;
-    transform: translate(-50%, -50%);
-    animation: none;
-  }
-
-  .modal form {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    height: auto;
-    max-height: none;
-    overflow: hidden;
-    padding: 0;
-  }
-
-  .modal form::before {
-    display: none;
-  }
-
-  .modal-heading {
-    flex: 0 0 auto;
-    gap: 8px;
-    padding-top: 12px;
-    padding-left: 14px;
-    padding-right: 10px;
-  }
-
-  .modal-heading > div {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .form-grid {
-    flex: 1 1 auto;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    padding: 12px 14px 8px;
-  }
-
-  .form-error {
-    flex: 0 0 auto;
-    overflow-wrap: anywhere;
-  }
-
-  .modal-actions {
-    position: relative;
-    z-index: 1;
-    flex: 0 0 auto;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 12px max(12px, env(safe-area-inset-bottom));
-  }
-
-  .modal-actions .button {
-    flex: 1 1 120px;
-    min-width: 0;
-  }
-
   .account-dropdown {
     position: fixed;
     top: calc(54px + env(safe-area-inset-top));
@@ -1747,7 +1786,7 @@ button.tooth {
 
   .table-wrap td.card-actions .table-action,
   .table-wrap td.card-actions .button {
-    min-height: 38px;
+    min-height: var(--control-height);
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -1785,14 +1824,6 @@ button.tooth {
     padding-right: max(10px, env(safe-area-inset-right));
   }
 
-  .form-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .form-grid > .full {
-    grid-column: auto;
-  }
-
   .metrics-grid,
   .billing-highlight {
     grid-template-columns: minmax(0, 1fr);
@@ -1804,7 +1835,22 @@ button.tooth {
     max-width: none;
   }
 
+}
+
+@media (min-width: 700px) and (max-width: 1099px) {
+  .button,
+  .nav-item,
+  .select-control,
+  .table-action,
+  .filter-toggle,
+  .view-switch button,
   .modal-actions .button {
-    flex-basis: 100%;
+    min-height: 44px;
+  }
+
+  .modal-close {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
   }
 }
