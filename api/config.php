@@ -461,6 +461,17 @@ function ensure_mysql_schema(PDO $pdo): void
     );
 
     foreach ([
+        ['clinic_whatsapp_inbox_messages', 'idx_whatsapp_inbox_message_created'],
+        ['clinic_whatsapp_bot_replies', 'idx_whatsapp_bot_reply_created'],
+        ['clinic_whatsapp_conversations', 'idx_whatsapp_conversation_last_message'],
+    ] as [$table, $index]) {
+        if (!$pdo->query("SHOW INDEX FROM `{$table}` WHERE Key_name = " . $pdo->quote($index))->fetch()) {
+            $column = $table === 'clinic_whatsapp_conversations' ? 'last_message_at' : 'created_at';
+            $pdo->exec("ALTER TABLE `{$table}` ADD INDEX `{$index}` (`{$column}`)");
+        }
+    }
+
+    foreach ([
         ['clinic_staff_users', 'whatsapp_phone_e164', 'VARCHAR(20) NULL'],
         ['clinic_staff_users', 'whatsapp_opted_in', 'TINYINT(1) NOT NULL DEFAULT 0'],
         ['clinic_staff_users', 'whatsapp_opted_in_at', 'DATETIME NULL'],

@@ -207,7 +207,8 @@ CREATE TABLE IF NOT EXISTS clinic_whatsapp_conversations (
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uq_whatsapp_conversation_phone (phone_e164),
   INDEX idx_whatsapp_conversation_status_activity (status, last_message_at),
-  INDEX idx_whatsapp_conversation_assignee_activity (assigned_staff_user_id, last_message_at)
+  INDEX idx_whatsapp_conversation_assignee_activity (assigned_staff_user_id, last_message_at),
+  INDEX idx_whatsapp_conversation_last_message (last_message_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS clinic_whatsapp_inbox_messages (
@@ -222,7 +223,8 @@ CREATE TABLE IF NOT EXISTS clinic_whatsapp_inbox_messages (
   last_error VARCHAR(255) NOT NULL DEFAULT '',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_whatsapp_inbox_message_wamid (whatsapp_message_id),
-  INDEX idx_whatsapp_inbox_message_conversation (conversation_id, created_at, id)
+  INDEX idx_whatsapp_inbox_message_conversation (conversation_id, created_at, id),
+  INDEX idx_whatsapp_inbox_message_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS clinic_whatsapp_inbox_audit (
@@ -254,6 +256,7 @@ CREATE TABLE IF NOT EXISTS clinic_whatsapp_bot_replies (
   UNIQUE KEY uq_whatsapp_bot_reply_inbound (inbound_message_id),
   UNIQUE KEY uq_whatsapp_bot_reply_inbox_message (inbox_message_id),
   INDEX idx_whatsapp_bot_reply_due (status, next_attempt_at),
-  INDEX idx_whatsapp_bot_reply_wamid (whatsapp_message_id)
+  INDEX idx_whatsapp_bot_reply_wamid (whatsapp_message_id),
+  INDEX idx_whatsapp_bot_reply_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

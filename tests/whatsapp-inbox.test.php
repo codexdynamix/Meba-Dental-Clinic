@@ -93,6 +93,22 @@ expect_inbox(
     'Configuration readiness must never return credential values.'
 );
 
+$retentionCutoff = clinic_whatsapp_inbox_retention_cutoff(
+    365,
+    new DateTimeImmutable('2026-12-27 18:00:00+02:00')
+);
+expect_inbox(
+    $retentionCutoff === '2025-12-27 16:00:00',
+    'Inbox retention cutoffs should use UTC and the selected 365-day period.'
+);
+$invalidRetentionRejected = false;
+try {
+    clinic_whatsapp_inbox_retention_cutoff(0);
+} catch (InvalidArgumentException $error) {
+    $invalidRetentionRejected = true;
+}
+expect_inbox($invalidRetentionRejected, 'Invalid inbox retention periods should be rejected.');
+
 $templatePayload = clinic_whatsapp_inbox_template_payload(
     '+911234567890',
     'time_proposal',

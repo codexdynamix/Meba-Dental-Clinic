@@ -209,6 +209,19 @@ function clinic_whatsapp_inbox_configuration_status(array $config): array
     ];
 }
 
+function clinic_whatsapp_inbox_retention_cutoff(
+    int $retentionDays,
+    ?DateTimeImmutable $now = null
+): string {
+    if ($retentionDays < 1 || $retentionDays > 3650) {
+        throw new InvalidArgumentException('WhatsApp inbox retention must be between 1 and 3650 days.');
+    }
+
+    $utc = new DateTimeZone('UTC');
+    $now = ($now ?? new DateTimeImmutable('now', $utc))->setTimezone($utc);
+    return $now->modify('-' . $retentionDays . ' days')->format('Y-m-d H:i:s');
+}
+
 function clinic_whatsapp_inbox_template_payload(
     string $phone,
     string $templateKey,
