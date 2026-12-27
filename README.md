@@ -17,14 +17,8 @@ The integration is **off by default**. Add these values only to the private serv
 - `whatsapp_phone_number_id`: the ID for the registered MEBA phone number (not the displayed phone number).
 - `whatsapp_app_secret`: the Meta app secret used to validate webhook signatures.
 - `whatsapp_webhook_verify_token`: a random secret chosen for webhook verification.
-- `whatsapp_patient_template_name`: `meba_patient_appointment_reminder`.
-- `whatsapp_provider_template_name`: `meba_provider_appointment_alert`.
-- `whatsapp_staff_template_name`: `meba_staff_appointment_alert`.
-- `whatsapp_time_proposal_template_name`: `meba_patient_time_proposal`.
-- `whatsapp_reschedule_confirmation_template_name`: `meba_patient_reschedule_confirmation`.
-- `whatsapp_cancellation_confirmation_template_name`: `meba_patient_cancellation_confirmation`.
-- `whatsapp_booking_confirmation_template_name`: `meba_patient_booking_confirmation`.
-- Keep these values in the private server config; template names are not credentials, but never put access tokens or app secrets in the repository.
+- Approved template names default to the seven Meta-approved MEBA templates listed below. Private config/environment values can override them if Meta renames or replaces a template.
+- Keep access tokens and app secrets only in the private server config; never put credentials in the repository.
 - `whatsapp_template_language`: the language code used by all configured templates.
 - `whatsapp_graph_api_version`: supported Graph API version, for example `v24.0`.
 - `whatsapp_default_country_code`: defaults to `+91` for 10-digit Indian numbers.
@@ -61,7 +55,7 @@ Inbound delivery and outbound replies require the live Meta webhook, a registere
 
 ### Current production rollout status
 
-The WhatsApp inbox is deployed to Hostinger. A read-only production check on 2026-12-27 reported `sendingEnabled=false` and all four patient-update templates unavailable, which means the private server configuration is not ready for sending. Configure the seven exact template names above and verify the Meta credentials, phone-number ID, webhook, and cron privately before enabling sends. No WhatsApp test message has been sent. The current status response intentionally does not reveal which private credential or send gate is missing.
+The WhatsApp inbox is deployed to Hostinger. A read-only production check on 2026-12-27 reported `sendingEnabled=false` and all four patient-update templates unavailable; this release adds the approved template names as defaults. Verify the live template-availability flags, Meta credentials, phone-number ID, webhook, and cron before enabling sends. No WhatsApp test message has been sent. The current status response intentionally does not reveal which private credential or send gate is missing.
 
 The backoffice appointment form includes an unchecked patient-consent confirmation. Only an explicit confirmation makes an authenticated server request to record an opt-in event; appointment sync cannot change consent state, so replaying an old event cannot undo a later STOP. Patient reminders require that patient opt-in. Provider and staff reminders require a separate owner-recorded opt-in and a WhatsApp number on the staff account. Provider matching uses the appointment's assigned provider name and an active provider account; clinic-team alerts go to opted-in Practice owner and Front desk accounts, excluding the assigned provider. All three groups use the 24-hour and 2-hour offsets.
 
