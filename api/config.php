@@ -495,6 +495,7 @@ function ensure_mysql_schema(PDO $pdo): void
         ['clinic_whatsapp_inbox_messages', 'media_mime_type', "VARCHAR(127) NOT NULL DEFAULT ''"],
         ['clinic_whatsapp_inbox_messages', 'media_filename', "VARCHAR(255) NOT NULL DEFAULT ''"],
         ['clinic_whatsapp_inbox_messages', 'media_sha256', "CHAR(64) NOT NULL DEFAULT ''"],
+        ['clinic_whatsapp_inbox_messages', 'hidden_in_inbox', 'TINYINT(1) NOT NULL DEFAULT 0'],
         ['clinic_whatsapp_appointments', 'patient_name', "VARCHAR(160) NOT NULL DEFAULT ''"],
         ['clinic_whatsapp_appointments', 'provider_name', "VARCHAR(160) NOT NULL DEFAULT ''"],
         ['clinic_whatsapp_appointments', 'provider_staff_user_id', 'BIGINT UNSIGNED NULL'],

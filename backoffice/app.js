@@ -337,6 +337,10 @@ let whatsappInboxQueuedSelectionId = null;
 let whatsappInboxError = '';
 let whatsappInboxFilter = 'open';
 let whatsappInboxSearch = '';
+let whatsappInboxSelectedMessageIds = [];
+let whatsappInboxReplyDraft = '';
+let whatsappInboxForwardDraft = null;
+let whatsappInboxDialogRefreshPending = false;
 
 async function apiFetch(path, options) {
   const request = { ...(options || {}) };
@@ -2376,7 +2380,30 @@ async function loadWhatsAppInbox(selectedId = whatsappInboxSelectedId, silent = 
     if (!silent) showToast(whatsappInboxError);
   } finally {
     whatsappInboxLoading = false;
-    if (activePage === 'whatsapp-inbox') render();
+    if (activePage === 'whatsapp-inbox') {
+      const openDialog = document.querySelector('.inbox-template-dialog[open], .inbox-forward-dialog[open]');
+      if (openDialog) {
+        if (!whatsappInboxDialogRefreshPending) {
+          whatsappInboxDialogRefreshPending = true;
+          openDialog.addEventListener('close', () => {
+            whatsappInboxDialogRefreshPending = false;
+            if (activePage === 'whatsapp-inbox') render();
+          }, { once: true });
+        }
+      } else {
+        render();
+      }
+      if (whatsappInboxForwardDraft
+        && Number(whatsappInboxSelectedId) === whatsappInboxForwardDraft.conversationId) {
+        const textarea = document.getElementById('whatsapp-inbox-text');
+        if (textarea) {
+          textarea.value = whatsappInboxForwardDraft.text;
+          textarea.dispatchEvent(new Event('input', { bubbles: true }));
+          textarea.focus();
+        }
+        whatsappInboxForwardDraft = null;
+      }
+    }
     if (whatsappInboxQueuedSelectionId !== null) {
       const queuedId = whatsappInboxQueuedSelectionId;
       whatsappInboxQueuedSelectionId = null;
@@ -2457,6 +2484,19 @@ function whatsappInboxPage() {
   const windowOpen = current && Date.parse(current.serviceWindowExpiresAt || '') > Date.now();
   const assignedToOther = current && current.assignedStaffId && Number(current.assignedStaffId) !== Number(activeOperator().id);
   const canReply = current && current.status === 'open' && windowOpen && !assignedToOther && whatsappInboxSendingEnabled;
+  const selectedMessages = whatsappInboxMessages.filter((message) =>
+    whatsappInboxSelectedMessageIds.includes(Number(message.id))
+  );
+  const forwardBody = selectedMessages.map((message) => message.body.trim()).filter(Boolean).join('\n\n');
+  const forwardPreview = forwardBody
+    ? `Forwarded message from ${displayContactName(current)}:\n${forwardBody}`
+    : '';
+  const forwardTargets = whatsappInboxConversations.filter((conversation) =>
+    Number(conversation.id) !== Number(current?.id)
+    && conversation.status === 'open'
+    && Date.parse(conversation.serviceWindowExpiresAt || '') > Date.now()
+    && (!conversation.assignedStaffId || Number(conversation.assignedStaffId) === Number(activeOperator().id))
+  );
   const messages = whatsappInboxMessages.map((message) => {
     const status = String(message.status || '').toLowerCase();
     const receipt = status === 'sent'
@@ -2470,6 +2510,9 @@ function whatsappInboxPage() {
       ? ` · ${safe(message.status)}`
       : '';
     return `<article class="inbox-message ${message.direction === 'outbound' ? 'outbound' : 'inbound'}">
+      <label class="inbox-message-select" title="Select message">
+        <input type="checkbox" data-inbox-message-select="${safe(message.id)}" aria-label="Select message from ${safe(new Date(message.createdAt).toLocaleString())}" ${whatsappInboxSelectedMessageIds.includes(Number(message.id)) ? 'checked' : ''}>
+      </label>
       <div class="inbox-message-body">${safe(message.body)}</div>
       <div class="inbox-message-meta">${safe(new Date(message.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${message.direction === 'outbound' ? ` · ${receipt || statusFallback}${message.error ? ` · ${safe(message.error)}` : ''}` : ''}</div>
     </article>`;
@@ -2545,13 +2588,21 @@ function whatsappInboxPage() {
             : '<button class="button button-small" type="button" data-inbox-status="reopen">Reopen</button>'}
         </div>
       </header>
-      <div class="inbox-message-list" aria-label="Conversation messages">${messages || '<p class="inbox-empty">No messages yet.</p>'}</div>
+      <div class="inbox-message-list" aria-label="Conversation messages">
+        ${whatsappInboxSelectedMessageIds.length ? `<div class="inbox-message-selection-tools" role="group" aria-label="Selected message actions">
+          <span role="status">${whatsappInboxSelectedMessageIds.length} selected</span>
+          <button class="button button-small" type="button" data-inbox-forward-selected ${selectedMessages.some((message) => !['text', 'button', 'interactive'].includes(message.type)) ? 'disabled title="Only text messages can be forwarded currently."' : ''}>Forward</button>
+          <button class="button button-small destructive-link" type="button" data-inbox-delete-selected>Delete for me</button>
+          <span class="inbox-message-action-note">Editing and deleting for everyone are not available through the WhatsApp Cloud API.</span>
+        </div>` : ''}
+        ${messages || '<p class="inbox-empty">No messages yet.</p>'}
+      </div>
       <form class="inbox-reply-form" id="whatsapp-inbox-reply" aria-label="Message composer">
         <div class="inbox-compose-row">
           <button class="inbox-emoji-toggle" type="button" data-inbox-emoji-toggle aria-label="Insert emoji" aria-expanded="false" aria-controls="inbox-emoji-picker" ${canReply ? '' : 'disabled'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>
           </button>
-          <textarea id="whatsapp-inbox-text" name="text" aria-label="Message" rows="1" maxlength="4000" placeholder="Type a message…" ${canReply ? '' : 'disabled'}></textarea>
+          <textarea id="whatsapp-inbox-text" name="text" aria-label="Message" rows="1" maxlength="4000" placeholder="Type a message…" ${canReply ? '' : 'disabled'}>${safe(whatsappInboxReplyDraft)}</textarea>
           <button class="button button-primary inbox-send-button" type="submit" aria-label="Send message" title="Send message" ${canReply ? '' : 'disabled'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
           </button>
@@ -2566,7 +2617,23 @@ function whatsappInboxPage() {
           <div class="inbox-emoji-grid" data-inbox-emoji-grid role="group" aria-label="Emoji"></div>
           <p class="inbox-emoji-status" data-inbox-emoji-status role="status" aria-live="polite">Emoji picker ready.</p>
         </div>
-      </form>`
+      </form>
+      <dialog class="inbox-forward-dialog" id="inbox-forward-dialog" aria-labelledby="inbox-forward-heading">
+        <form id="inbox-forward-form" class="inbox-forward-form">
+          <h3 id="inbox-forward-heading">Forward selected messages</h3>
+          <p>Choose an open conversation. The message will be added to its composer for review; it will not be sent until you press Send.</p>
+          ${forwardTargets.length
+            ? `<label for="inbox-forward-destination">Forward to</label><select id="inbox-forward-destination" name="destinationId" required><option value="" selected disabled>Choose a conversation</option>${forwardTargets.map((conversation) => `<option value="${safe(conversation.id)}">${safe(displayContactName(conversation))}</option>`).join('')}</select>`
+            : '<p class="inbox-template-warning" role="status">No other open conversation is eligible for a reply right now.</p>'}
+          <label for="inbox-forward-preview">Message preview</label>
+          <textarea id="inbox-forward-preview" name="forwardText" rows="6" readonly>${safe(forwardPreview)}</textarea>
+          <div class="inbox-forward-actions">
+            <button class="button button-small" type="button" data-inbox-forward-close>Cancel</button>
+            <button class="button button-primary" type="submit" ${!forwardTargets.length || !forwardPreview || forwardPreview.length > 4000 ? 'disabled' : ''}>Use in composer</button>
+          </div>
+          <p class="inbox-forward-note">Forwarding currently supports text messages. Cloud API does not provide edit or remote-delete actions for messages.</p>
+        </form>
+      </dialog>`
     : `<div class="inbox-thread-empty">${whatsappInboxError ? safe(whatsappInboxError) : 'Choose a conversation to view messages.'}</div>`;
   return `${pageHeading('MESSAGES', 'Shared WhatsApp inbox', 'Reply to patient conversations through the clinic’s WhatsApp account.', '<button class="button" type="button" data-inbox-refresh>Refresh</button>')}
     <div class="inbox-filters" role="group" aria-label="Conversation filters">
@@ -5351,6 +5418,7 @@ document.addEventListener('input', (event) => {
     return;
   }
   if (event.target.id !== 'whatsapp-inbox-text') return;
+  whatsappInboxReplyDraft = event.target.value;
   event.target.style.height = 'auto';
   event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`;
 });
@@ -8011,7 +8079,31 @@ document.addEventListener('click', (event) => {
   const backToConversations = event.target.closest('[data-inbox-back]');
   if (backToConversations) {
     whatsappInboxSelectedId = 0;
+    whatsappInboxSelectedMessageIds = [];
+    whatsappInboxReplyDraft = '';
     render();
+    return;
+  }
+  const forwardSelected = event.target.closest('[data-inbox-forward-selected]');
+  if (forwardSelected) {
+    if (forwardSelected.disabled) return;
+    document.getElementById('inbox-forward-dialog')?.showModal();
+    return;
+  }
+  const closeForward = event.target.closest('[data-inbox-forward-close]');
+  if (closeForward) {
+    closeForward.closest('dialog')?.close();
+    return;
+  }
+  const deleteSelected = event.target.closest('[data-inbox-delete-selected]');
+  if (deleteSelected) {
+    const messageIds = [...whatsappInboxSelectedMessageIds];
+    if (!messageIds.length || !window.confirm(`Hide ${messageIds.length} selected message(s) from this clinic inbox? This will not delete them from WhatsApp.`)) return;
+    void updateWhatsAppInbox({
+      action: 'delete_for_me',
+      conversationId: whatsappInboxSelectedId,
+      messageIds
+    });
     return;
   }
   const toolsToggle = event.target.closest('[data-inbox-tools-toggle]');
@@ -8024,13 +8116,16 @@ document.addEventListener('click', (event) => {
     toolsClose.closest('dialog')?.close();
     return;
   }
-  if (event.target instanceof HTMLDialogElement && event.target.id === 'inbox-template-dialog') {
+  if (event.target instanceof HTMLDialogElement
+    && ['inbox-template-dialog', 'inbox-forward-dialog'].includes(event.target.id)) {
     event.target.close();
     return;
   }
   const selectedConversation = event.target.closest('[data-inbox-conversation]');
   if (selectedConversation) {
     whatsappInboxSelectedId = Number(selectedConversation.dataset.inboxConversation);
+    whatsappInboxSelectedMessageIds = [];
+    whatsappInboxReplyDraft = '';
     void loadWhatsAppInbox(whatsappInboxSelectedId);
     return;
   }
@@ -8051,6 +8146,20 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('change', (event) => {
+  if (event.target.matches('[data-inbox-message-select]')) {
+    const messageId = Number(event.target.dataset.inboxMessageSelect);
+    if (event.target.checked && !whatsappInboxSelectedMessageIds.includes(messageId)
+      && whatsappInboxSelectedMessageIds.length >= 50) {
+      event.target.checked = false;
+      showToast('Select no more than 50 messages at a time.');
+      return;
+    }
+    whatsappInboxSelectedMessageIds = event.target.checked
+      ? [...new Set([...whatsappInboxSelectedMessageIds, messageId])]
+      : whatsappInboxSelectedMessageIds.filter((id) => id !== messageId);
+    render();
+    return;
+  }
   if (event.target.id === 'whatsapp-inbox-template') {
     const form = event.target.form;
     form.querySelectorAll('.inbox-template-check input[type="checkbox"]').forEach((checkbox) => {
@@ -8078,6 +8187,30 @@ document.addEventListener('change', (event) => {
 });
 
 document.addEventListener('submit', (event) => {
+  if (event.target.id === 'inbox-forward-form') {
+    event.preventDefault();
+    const form = event.target;
+    const destinationId = Number(new FormData(form).get('destinationId'));
+    const destination = whatsappInboxConversations.find((conversation) =>
+      Number(conversation.id) === destinationId
+    );
+    if (!destination || destination.status !== 'open'
+      || Date.parse(destination.serviceWindowExpiresAt || '') <= Date.now()
+      || (destination.assignedStaffId && Number(destination.assignedStaffId) !== Number(activeOperator().id))) {
+      showToast('That conversation is no longer available for forwarding.');
+      return;
+    }
+    const text = String(new FormData(form).get('forwardText') || '').trim();
+    if (!text || text.length > 4000) {
+      showToast('The forwarded text must be between 1 and 4,000 characters.');
+      return;
+    }
+    whatsappInboxForwardDraft = { conversationId: destinationId, text };
+    whatsappInboxSelectedMessageIds = [];
+    form.closest('dialog')?.close();
+    void loadWhatsAppInbox(destinationId);
+    return;
+  }
   if (event.target.id === 'whatsapp-inbox-template-form') {
     event.preventDefault();
     const form = event.target;
@@ -8124,14 +8257,21 @@ async function updateWhatsAppInbox(body, clearReply = false, successMessage = 'I
     });
     const payload = await response.json();
     if (!response.ok || !payload.ok) throw new Error(payload.error || 'The inbox action could not be completed.');
+    if (body.action === 'send_template') document.getElementById('inbox-template-dialog')?.close();
     if (clearReply) {
       const textarea = document.getElementById('whatsapp-inbox-text');
       if (textarea) textarea.value = '';
+      whatsappInboxReplyDraft = '';
     }
+    if (body.action === 'delete_for_me') whatsappInboxSelectedMessageIds = [];
     await loadWhatsAppInbox(whatsappInboxSelectedId, true);
     if (!clearReply) showToast(successMessage);
   } catch (error) {
     showToast(error.message || 'The inbox action could not be completed.');
+    if (body.action === 'send_template') {
+      const submitButton = document.querySelector('#whatsapp-inbox-template-form button[type="submit"]');
+      if (submitButton) submitButton.disabled = false;
+    }
     if (activePage === 'whatsapp-inbox') await loadWhatsAppInbox(whatsappInboxSelectedId, true);
   }
 }

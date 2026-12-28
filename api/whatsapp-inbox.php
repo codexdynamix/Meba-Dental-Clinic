@@ -836,7 +836,7 @@ try {
                           media_id, media_mime_type, media_filename,
                           sender_staff_user_id, created_at
                    FROM clinic_whatsapp_inbox_messages
-                   WHERE conversation_id = :conversation_id
+                   WHERE conversation_id = :conversation_id AND hidden_in_inbox = 0
                    ORDER BY created_at DESC, id DESC
                    LIMIT 500
                  ) AS recent_messages
@@ -958,6 +958,63 @@ try {
             json_response(400, ['ok' => false, 'error' => 'Choose an attachment to send.']);
         }
         inbox_send_media($pdo, $cfg, $staffId, $isManager, (int)$conversationId, $body, $_FILES['media']);
+    }
+
+    if ($action === 'delete_for_me') {
+        $messageIds = clinic_whatsapp_inbox_message_ids($body['messageIds'] ?? null);
+        if ($messageIds === null) {
+            json_response(400, ['ok' => false, 'error' => 'Select between 1 and 50 valid messages.']);
+        }
+        $pdo->beginTransaction();
+        try {
+            $conversation = inbox_conversation($pdo, (int)$conversationId, true);
+            if (!inbox_can_open($conversation, $staffId, $isManager)) {
+                $pdo->rollBack();
+                json_response(403, ['ok' => false, 'error' => 'This conversation is not assigned to your account.']);
+            }
+            $placeholders = implode(',', array_fill(0, count($messageIds), '?'));
+            $query = $pdo->prepare(
+                "SELECT id FROM clinic_whatsapp_inbox_messages
+                 WHERE conversation_id = ? AND hidden_in_inbox = 0 AND id IN ({$placeholders})
+                 FOR UPDATE"
+            );
+            $query->execute(array_merge([(int)$conversationId], $messageIds));
+            $foundIds = array_map('intval', $query->fetchAll(PDO::FETCH_COLUMN));
+            sort($foundIds);
+            $expectedIds = $messageIds;
+            sort($expectedIds);
+            if ($foundIds !== $expectedIds) {
+                $pdo->rollBack();
+                json_response(404, ['ok' => false, 'error' => 'One or more selected messages are unavailable in this conversation.']);
+            }
+            $update = $pdo->prepare(
+                "UPDATE clinic_whatsapp_inbox_messages
+                 SET hidden_in_inbox = 1
+                 WHERE conversation_id = ? AND id IN ({$placeholders})"
+            );
+            $update->execute(array_merge([(int)$conversationId], $messageIds));
+            $latestVisible = $pdo->prepare(
+                'SELECT body FROM clinic_whatsapp_inbox_messages
+                 WHERE conversation_id = :conversation_id AND hidden_in_inbox = 0
+                 ORDER BY created_at DESC, id DESC LIMIT 1'
+            );
+            $latestVisible->execute([':conversation_id' => (int)$conversationId]);
+            $preview = $latestVisible->fetchColumn();
+            $pdo->prepare(
+                'UPDATE clinic_whatsapp_conversations SET last_message_preview = :preview WHERE id = :id'
+            )->execute([
+                ':preview' => $preview === false ? 'No visible messages' : clinic_whatsapp_inbox_truncate((string)$preview, 500),
+                ':id' => (int)$conversationId,
+            ]);
+            inbox_audit($pdo, (int)$conversationId, $staffId, 'messages_hidden', count($messageIds) . ' message(s) hidden from the clinic inbox.');
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+        json_response(200, ['ok' => true]);
     }
 
     if ($action === 'assign') {

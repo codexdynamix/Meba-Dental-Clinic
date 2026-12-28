@@ -222,6 +222,7 @@ CREATE TABLE IF NOT EXISTS clinic_whatsapp_inbox_messages (
   media_mime_type VARCHAR(127) NOT NULL DEFAULT '',
   media_filename VARCHAR(255) NOT NULL DEFAULT '',
   media_sha256 CHAR(64) NOT NULL DEFAULT '',
+  hidden_in_inbox TINYINT(1) NOT NULL DEFAULT 0,
   status VARCHAR(20) NOT NULL DEFAULT 'received',
   sender_staff_user_id BIGINT UNSIGNED NULL,
   last_error VARCHAR(255) NOT NULL DEFAULT '',

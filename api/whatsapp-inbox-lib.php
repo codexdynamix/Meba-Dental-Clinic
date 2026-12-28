@@ -1,6 +1,25 @@
 <?php
 declare(strict_types=1);
 
+function clinic_whatsapp_inbox_message_ids($value): ?array
+{
+    if (!is_array($value) || count($value) < 1 || count($value) > 50) {
+        return null;
+    }
+    $ids = [];
+    foreach ($value as $item) {
+        if (!is_int($item) && (!is_string($item) || !preg_match('/^[1-9][0-9]*$/', $item))) {
+            return null;
+        }
+        $id = filter_var($item, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false || in_array($id, $ids, true)) {
+            return null;
+        }
+        $ids[] = $id;
+    }
+    return $ids;
+}
+
 function clinic_whatsapp_inbox_parse_message(array $message): array
 {
     $rawType = $message['type'] ?? 'unknown';

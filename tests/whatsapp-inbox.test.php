@@ -24,6 +24,16 @@ expect_inbox(
     clinic_whatsapp_inbox_patient_name('', '+91 1234567890', '+911234567890') === '',
     'A phone number must not be treated as a patient name.'
 );
+expect_inbox(
+    clinic_whatsapp_inbox_message_ids([7, '12']) === [7, 12],
+    'Message action IDs should accept unique positive integer identifiers.'
+);
+expect_inbox(
+    clinic_whatsapp_inbox_message_ids([7, 7]) === null
+        && clinic_whatsapp_inbox_message_ids(['0']) === null
+        && clinic_whatsapp_inbox_message_ids(array_fill(0, 51, 1)) === null,
+    'Message action IDs should reject duplicates, non-positive values, and oversized selections.'
+);
 
 $text = clinic_whatsapp_inbox_parse_message([
     'type' => 'text',
