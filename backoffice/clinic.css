@@ -1397,6 +1397,7 @@ td.col-wrap, th.col-wrap { white-space: normal; max-width: 280px; }
 .inbox-thread-heading p, .inbox-assigned-note { overflow: hidden; margin: 3px 0 0; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-thread-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
 .inbox-thread-actions .button { min-height: 38px; padding: 6px 9px; font-size: 11px; }
+.inbox-thread-actions .inbox-thread-close { width: 38px; padding: 0; font-size: 22px; line-height: 1; }
 .inbox-back-button { display: none; width: 36px; height: 36px; flex: 0 0 36px; border: 0; border-radius: 50%; background: transparent; color: var(--navy); font-size: 28px; line-height: 1; }
 .inbox-thread-context { display: grid; grid-column: 1; grid-template-columns: minmax(145px, .75fr) minmax(0, 1.25fr); align-items: center; gap: 9px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: #fff; }
 .inbox-assignment { display: grid; min-width: 0; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 7px; margin: 0; color: var(--muted); font-size: 10px; }

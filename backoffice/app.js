@@ -2586,7 +2586,7 @@ function whatsappInboxPage() {
           <button class="button button-small" type="button" data-inbox-selection-toggle aria-pressed="${whatsappInboxSelectionMode}" aria-label="${whatsappInboxSelectionMode ? 'Finish selecting messages' : 'Select messages'}">${whatsappInboxSelectionMode ? 'Done' : 'Select'}</button>
           <button class="button button-small inbox-tools-toggle" type="button" data-inbox-tools-toggle aria-haspopup="dialog" aria-controls="inbox-template-dialog">Templates</button>
           ${current.status === 'open'
-            ? '<button class="button button-small" type="button" data-inbox-status="close">Close</button>'
+            ? '<button class="button button-small inbox-thread-close" type="button" data-inbox-status="close" aria-label="Close conversation" title="Close conversation">×</button>'
             : '<button class="button button-small" type="button" data-inbox-status="reopen">Reopen</button>'}
         </div>
       </header>
