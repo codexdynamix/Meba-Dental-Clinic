@@ -1801,6 +1801,7 @@ button.tooth {
   }
 
   .whatsapp-inbox-layout {
+    grid-template-columns: minmax(0, 1fr);
     height: calc(100dvh - 230px);
     min-height: min(320px, calc(100dvh - 230px));
   }
