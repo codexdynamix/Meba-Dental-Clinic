@@ -2585,6 +2585,7 @@ function whatsappInboxPage() {
         <div class="inbox-thread-actions">
           <button class="button button-small" type="button" data-inbox-selection-toggle aria-pressed="${whatsappInboxSelectionMode}" aria-label="${whatsappInboxSelectionMode ? 'Finish selecting messages' : 'Select messages'}">${whatsappInboxSelectionMode ? 'Done' : 'Select'}</button>
           <button class="button button-small inbox-tools-toggle" type="button" data-inbox-tools-toggle aria-haspopup="dialog" aria-controls="inbox-template-dialog">Templates</button>
+          <button class="button button-small inbox-thread-refresh" type="button" data-inbox-refresh aria-label="Refresh inbox" title="Refresh inbox">↻</button>
           ${current.status === 'open'
             ? '<button class="button button-small inbox-thread-close" type="button" data-inbox-status="close" aria-label="Close conversation" title="Close conversation">×</button>'
             : '<button class="button button-small" type="button" data-inbox-status="reopen">Reopen</button>'}
@@ -2637,7 +2638,7 @@ function whatsappInboxPage() {
         </form>
       </dialog>`
     : `<div class="inbox-thread-empty">${whatsappInboxError ? safe(whatsappInboxError) : 'Choose a conversation to view messages.'}</div>`;
-  return `${pageHeading('MESSAGES', 'Shared WhatsApp inbox', 'Reply to patient conversations through the clinic’s WhatsApp account.', '<button class="button" type="button" data-inbox-refresh>Refresh</button>')}
+  return `${pageHeading('MESSAGES', 'Shared WhatsApp inbox', 'Reply to patient conversations through the clinic’s WhatsApp account.')}
     <div class="inbox-filters" role="group" aria-label="Conversation filters">
       ${[['open', 'Open'], ['mine', 'Assigned to me'], ['all', 'All'], ['closed', 'Closed']].map(([value, label]) =>
         `<button type="button" class="inbox-filter ${whatsappInboxFilter === value ? 'active' : ''}" data-inbox-filter="${value}">${label}</button>`
