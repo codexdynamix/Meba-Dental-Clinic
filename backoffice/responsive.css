@@ -1802,11 +1802,12 @@ button.tooth {
 
   .whatsapp-inbox-layout {
     height: calc(100dvh - 230px);
-    min-height: 320px;
+    min-height: min(320px, calc(100dvh - 230px));
   }
 
   .whatsapp-inbox-layout.has-selection {
     height: calc(100dvh - 130px);
+    min-height: min(320px, calc(100dvh - 130px));
   }
 
   .page-content:has(> .whatsapp-inbox-layout.has-selection) > .page-heading,
@@ -1824,6 +1825,22 @@ button.tooth {
     display: none;
     height: 100%;
     min-height: 0;
+  }
+
+  .inbox-thread-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .inbox-thread-contact,
+  .inbox-thread-actions {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .inbox-thread-actions {
+    justify-content: flex-end;
   }
 
   .whatsapp-inbox-layout.has-selection .inbox-conversation-list {

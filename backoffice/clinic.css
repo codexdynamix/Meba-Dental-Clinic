@@ -1369,7 +1369,7 @@ td.col-wrap, th.col-wrap { white-space: normal; max-width: 280px; }
 .inbox-filters { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 10px; }
 .inbox-filter { border: 1px solid var(--line); border-radius: 20px; padding: 7px 12px; background: #fff; color: var(--muted); font-size: 11px; cursor: pointer; }
 .inbox-filter.active { border-color: var(--lavender); background: var(--lavender-pale); color: var(--navy); font-weight: 700; }
-.whatsapp-inbox-layout { position: relative; display: grid; grid-template-columns: minmax(245px, 300px) minmax(0, 1fr); height: calc(100dvh - 196px); min-height: 480px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 8px 28px rgba(23, 36, 69, .06); }
+.whatsapp-inbox-layout { position: relative; display: grid; grid-template-columns: minmax(245px, 300px) minmax(0, 1fr); height: calc(100dvh - 196px); min-height: min(480px, calc(100dvh - 196px)); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 8px 28px rgba(23, 36, 69, .06); }
 .inbox-conversation-list { display: flex; min-height: 0; flex-direction: column; overflow: hidden; border-right: 1px solid var(--line); background: #fff; }
 .inbox-list-header { display: grid; min-height: 0; flex: 0 0 auto; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: #fff; }
 .inbox-list-title { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1387,8 +1387,8 @@ td.col-wrap, th.col-wrap { white-space: normal; max-width: 280px; }
 .inbox-conversation-head strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-conversation-head time, .inbox-conversation-meta { color: var(--muted); font-size: 11px; }
 .inbox-conversation-preview { overflow: hidden; color: #424e6b; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.inbox-thread { position: relative; display: grid; min-width: 0; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; background: #fff; }
-.inbox-thread-heading { display: flex; min-width: 0; grid-column: 1; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fff; }
+.inbox-thread { position: relative; display: grid; min-width: 0; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; background: #fff; }
+.inbox-thread-heading { display: flex; min-width: 0; grid-column: 1; grid-row: 1; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fff; }
 .inbox-thread-contact { display: flex; min-width: 0; align-items: center; gap: 10px; }
 .inbox-contact-avatar { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 50%; background: var(--lavender-pale); color: var(--navy); font-size: 15px; font-weight: 700; }
 .inbox-contact-avatar svg { width: 20px; height: 20px; fill: currentColor; }
@@ -1407,7 +1407,7 @@ td.col-wrap, th.col-wrap { white-space: normal; max-width: 280px; }
 .inbox-window-note { min-width: 0; margin: 0; padding: 7px 9px; border-radius: 8px; font-size: 10px; line-height: 1.4; }
 .inbox-window-note.is-open { background: #e7f8ee; color: #1f7a38; }
 .inbox-window-note.is-closed { background: #fff4e5; color: #9a5400; }
-.inbox-message-list { display: flex; min-height: 0; grid-column: 1; flex-direction: column; gap: 9px; overflow: auto; padding: 16px; background: #f5f6fa; overscroll-behavior: contain; }
+.inbox-message-list { display: flex; min-height: 0; grid-column: 1; grid-row: 2; flex-direction: column; gap: 9px; overflow: auto; padding: 16px; background: #f5f6fa; overscroll-behavior: contain; }
 .inbox-message { position: relative; max-width: min(82%, 560px); padding: 9px 38px 9px 12px; border-radius: 13px; box-shadow: 0 1px 2px rgba(23, 36, 69, .06); }
 .inbox-message.inbound { align-self: flex-start; border-top-left-radius: 4px; background: #fff; }
 .inbox-message.outbound { align-self: flex-end; border-top-right-radius: 4px; background: #eaf5e7; }
@@ -1431,7 +1431,7 @@ td.col-wrap, th.col-wrap { white-space: normal; max-width: 280px; }
 .inbox-message-receipt svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
 .inbox-message-receipt.is-sent, .inbox-message-receipt.is-delivered { color: #788398; }
 .inbox-message-receipt.is-read { color: #1687d9; }
-.inbox-reply-form { position: relative; display: block; min-width: 0; grid-column: 1; padding: 10px 14px; border-top: 1px solid var(--line); background: #f0f2f5; }
+.inbox-reply-form { position: relative; display: block; min-width: 0; grid-column: 1; grid-row: 3; padding: 10px 14px; border-top: 1px solid var(--line); background: #f0f2f5; }
 .inbox-compose-row { display: flex; min-width: 0; align-items: flex-end; gap: 8px; padding: 4px 5px 4px 13px; border: 1px solid #dfe4ea; border-radius: 26px; background: #fff; }
 .inbox-emoji-toggle { display: grid; width: 38px; height: 42px; flex: 0 0 38px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #657084; cursor: pointer; }
 .inbox-emoji-toggle:hover:not(:disabled) { background: #f1f3f6; color: var(--navy); }
