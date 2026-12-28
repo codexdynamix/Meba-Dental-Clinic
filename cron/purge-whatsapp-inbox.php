@@ -21,9 +21,14 @@ try {
 
     $messages = $pdo->prepare(
         "UPDATE clinic_whatsapp_inbox_messages
-         SET body = :expired_body_set, message_type = 'expired', last_error = ''
+         SET body = :expired_body_set, message_type = 'expired', last_error = '',
+             media_id = NULL, media_mime_type = '', media_filename = '', media_sha256 = ''
          WHERE created_at < :cutoff
-           AND (body <> :expired_body_check OR message_type <> 'expired' OR last_error <> '')"
+           AND (
+               body <> :expired_body_check OR message_type <> 'expired' OR last_error <> ''
+               OR media_id IS NOT NULL OR media_mime_type <> ''
+               OR media_filename <> '' OR media_sha256 <> ''
+           )"
     );
     $messages->execute([
         ':expired_body_set' => $expiredPlaceholder,

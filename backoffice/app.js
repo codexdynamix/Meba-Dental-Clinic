@@ -336,6 +336,7 @@ let whatsappInboxLoading = false;
 let whatsappInboxQueuedSelectionId = null;
 let whatsappInboxError = '';
 let whatsappInboxFilter = 'open';
+let whatsappInboxSearch = '';
 
 async function apiFetch(path, options) {
   const request = { ...(options || {}) };
@@ -1228,6 +1229,14 @@ function appointmentsPage() {
     const patient = patientById(appointment.patientId);
     const actionLabel = appointment.status === 'Confirmed' ? 'Check in' : appointment.status === 'Pending' ? 'Confirm' : appointment.status === 'Checked in' ? 'Complete' : appointment.status;
     const closed = ['Completed', 'Cancelled', 'No-show', 'Postponed'].includes(appointment.status);
+    const appointmentTime = new Date(`${appointment.date}T${appointment.time}`);
+    const canSendBookingConfirmation = canWriteAccounting()
+      && scheduleSyncReady
+      && appointment.status === 'Confirmed'
+      && Boolean(appointment.reminderConsentEventId)
+      && Boolean(patient?.phone)
+      && Number.isFinite(appointmentTime.getTime())
+      && appointmentTime.getTime() > Date.now();
     const final = ['Completed', 'Cancelled', 'No-show'].includes(appointment.status);
     const changeHistory = (appointment.history || []).map((change) => {
       const from = `${formatDate(change.fromDate, { month: 'short', day: 'numeric' })} ${change.fromTime}`;
@@ -1237,7 +1246,7 @@ function appointmentsPage() {
     const locationDetails = appointment.visitType === 'Home visit'
       ? `<div class="table-sub">Home visit · ${safe(appointment.address || 'Address not recorded')}</div>${appointment.accessNotes ? `<div class="table-sub">${safe(appointment.accessNotes)}</div>` : ''}`
       : '';
-    return `<tr><td><span class="table-primary">${safe(formatDate(appointment.date, { month: 'short', day: 'numeric', year: 'numeric' }))}</span><div class="table-sub">${safe(appointment.time)} · ${appointment.duration} min</div>${changeHistory.map((change) => `<div class="table-sub schedule-change">${safe(change)}</div>`).join('')}</td><td><button class="table-action patient-row-link" data-open-chart="${safe(appointment.patientId)}">${safe(patient?.name || 'Unknown patient')}</button><div class="table-sub">${safe(patient?.phone || '')}</div></td><td>${safe(appointment.procedure)}${locationDetails}</td><td>${safe(appointment.provider)}</td><td>${statusBadge(appointment.status)}</td><td><div class="table-actions"><button class="table-action" data-edit-appointment="${safe(appointment.id)}" ${appointment.status === 'Completed' ? 'disabled' : ''}>Edit</button>${appointment.status !== 'Completed' ? `<button class="table-action" data-reschedule-appointment="${safe(appointment.id)}">Reschedule</button>` : ''}${!closed ? `<button class="table-action" data-postpone-appointment="${safe(appointment.id)}">Postpone</button><button class="table-action" data-appointment-status="${safe(appointment.id)}">${safe(actionLabel)}</button><button class="table-action" data-appointment-outcome="No-show" data-appointment-id="${safe(appointment.id)}">No-show</button><button class="table-action destructive-link" data-appointment-outcome="Cancelled" data-appointment-id="${safe(appointment.id)}">Cancel</button>` : ''}</div></td></tr>`;
+    return `<tr><td><span class="table-primary">${safe(formatDate(appointment.date, { month: 'short', day: 'numeric', year: 'numeric' }))}</span><div class="table-sub">${safe(appointment.time)} · ${appointment.duration} min</div>${changeHistory.map((change) => `<div class="table-sub schedule-change">${safe(change)}</div>`).join('')}</td><td><button class="table-action patient-row-link" data-open-chart="${safe(appointment.patientId)}">${safe(patient?.name || 'Unknown patient')}</button><div class="table-sub">${safe(patient?.phone || '')}</div></td><td>${safe(appointment.procedure)}${locationDetails}</td><td>${safe(appointment.provider)}</td><td>${statusBadge(appointment.status)}</td><td><div class="table-actions"><button class="table-action" data-edit-appointment="${safe(appointment.id)}" ${appointment.status === 'Completed' ? 'disabled' : ''}>Edit</button>${appointment.status !== 'Completed' ? `<button class="table-action" data-reschedule-appointment="${safe(appointment.id)}">Reschedule</button>` : ''}${!closed ? `<button class="table-action" data-postpone-appointment="${safe(appointment.id)}">Postpone</button><button class="table-action" data-appointment-status="${safe(appointment.id)}">${safe(actionLabel)}</button><button class="table-action" data-appointment-outcome="No-show" data-appointment-id="${safe(appointment.id)}">No-show</button><button class="table-action destructive-link" data-appointment-outcome="Cancelled" data-appointment-id="${safe(appointment.id)}">Cancel</button>` : ''}${canSendBookingConfirmation ? `<button type="button" class="table-action" data-send-booking-confirmation="${safe(appointment.id)}">Send booking confirmation</button>` : ''}</div></td></tr>`;
   }).join('');
   let dateLabel = 'All appointments';
   let viewContent = `<div class="table-wrap"><table><thead><tr><th>DATE &amp; TIME</th><th>PATIENT</th><th>PROCEDURE</th><th>PROVIDER</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="table-empty">No appointments match your search.</td></tr>'}</tbody></table></div>`;
@@ -2416,40 +2425,57 @@ function whatsappInboxPage() {
       <section class="panel"><p>Your account has not been enabled for the shared WhatsApp inbox.</p></section>`;
   }
   const current = whatsappInboxConversations.find((item) => Number(item.id) === Number(whatsappInboxSelectedId));
+  const patientName = (conversation) => {
+    const name = String(conversation.contactName || '').trim();
+    const phoneDigits = String(conversation.phone || '').replace(/\D+/g, '');
+    const nameDigits = name.replace(/\D+/g, '');
+    return name && /\p{L}/u.test(name) && nameDigits !== phoneDigits ? name : '';
+  };
+  const displayContactName = (conversation) => patientName(conversation) || 'WhatsApp contact';
   const visible = whatsappInboxConversations.filter((item) =>
     whatsappInboxFilter === 'all' ||
     (whatsappInboxFilter === 'open' && item.status === 'open') ||
     (whatsappInboxFilter === 'closed' && item.status === 'closed') ||
     (whatsappInboxFilter === 'mine' && Number(item.assignedStaffId) === Number(activeOperator().id))
   );
+  const searchTerm = whatsappInboxSearch.trim().toLocaleLowerCase();
+  const searchText = (item) => [
+    displayContactName(item),
+    item.phone,
+    item.lastMessagePreview,
+    item.assignedStaffName
+  ].join(' ').toLocaleLowerCase();
+  const matchingCount = visible.filter((item) => !searchTerm || searchText(item).includes(searchTerm)).length;
   const conversations = visible.length
-    ? visible.map((item) => `<button type="button" class="inbox-conversation ${Number(item.id) === Number(whatsappInboxSelectedId) ? 'active' : ''}" data-inbox-conversation="${safe(item.id)}">
-        <span class="inbox-conversation-head"><strong>${safe(item.contactName || item.phone)}</strong><time>${safe(new Date(item.lastMessageAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}</time></span>
-        <span class="inbox-conversation-phone">${safe(item.phone)}</span>
+    ? `${visible.map((item) => `<button type="button" class="inbox-conversation ${Number(item.id) === Number(whatsappInboxSelectedId) ? 'active' : ''}" data-inbox-conversation="${safe(item.id)}" data-search="${safe(searchText(item))}" ${!searchTerm || searchText(item).includes(searchTerm) ? '' : 'hidden'}>
+        <span class="inbox-conversation-head"><strong>${safe(displayContactName(item))}</strong><time>${safe(new Date(item.lastMessageAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}</time></span>
         <span class="inbox-conversation-preview">${safe(item.lastMessagePreview || 'No message preview')}</span>
         <span class="inbox-conversation-meta">${item.status === 'closed' ? 'Closed' : 'Open'} · ${safe(item.assignedStaffName || 'Unassigned')}</span>
-      </button>`).join('')
+      </button>`).join('')}
+      <p class="inbox-empty" data-inbox-empty ${matchingCount ? 'hidden' : ''}>No matching conversations.</p>`
     : '<p class="inbox-empty">No conversations in this view.</p>';
   const windowOpen = current && Date.parse(current.serviceWindowExpiresAt || '') > Date.now();
   const assignedToOther = current && current.assignedStaffId && Number(current.assignedStaffId) !== Number(activeOperator().id);
   const canReply = current && current.status === 'open' && windowOpen && !assignedToOther && whatsappInboxSendingEnabled;
-  const replyStatusMessage = !whatsappInboxSendingEnabled
-    ? 'WhatsApp sending is disabled or not fully configured on the server.'
-    : !windowOpen
-      ? 'The 24-hour customer-service window has expired. An approved WhatsApp template is required to restart messaging.'
-      : current?.status !== 'open'
-        ? 'This conversation is closed. Reopen it before sending a reply.'
-        : assignedToOther
-            ? `This conversation is assigned to ${safe(current.assignedStaffName)}. Reassign it before replying.`
-          : 'WhatsApp customer-service window is open. Custom replies can be sent.';
-  const messages = whatsappInboxMessages.map((message) => `<article class="inbox-message ${message.direction === 'outbound' ? 'outbound' : 'inbound'}">
+  const messages = whatsappInboxMessages.map((message) => {
+    const status = String(message.status || '').toLowerCase();
+    const receipt = status === 'sent'
+      ? '<span class="inbox-message-receipt is-sent" role="img" aria-label="Sent" title="Sent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></span>'
+      : status === 'delivered'
+        ? '<span class="inbox-message-receipt is-delivered" role="img" aria-label="Delivered" title="Delivered"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 12 4 4L17 6"/><path d="m10 12 4 4 7-7"/></svg></span>'
+        : status === 'read'
+          ? '<span class="inbox-message-receipt is-read" role="img" aria-label="Read" title="Read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 12 4 4L17 6"/><path d="m10 12 4 4 7-7"/></svg></span>'
+          : '';
+    const statusFallback = status && !['sent', 'delivered', 'read'].includes(status)
+      ? ` · ${safe(message.status)}`
+      : '';
+    return `<article class="inbox-message ${message.direction === 'outbound' ? 'outbound' : 'inbound'}">
       <div class="inbox-message-body">${safe(message.body)}</div>
-      <div class="inbox-message-meta">${safe(new Date(message.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${message.direction === 'outbound' ? ` · ${safe(message.status)}${message.error ? ` · ${safe(message.error)}` : ''}` : ''}</div>
-    </article>`).join('');
-  const assigneeOptions = whatsappInboxStaff.map((member) =>
-    `<option value="${safe(member.id)}" ${current && Number(current.assignedStaffId) === Number(member.id) ? 'selected' : ''}>${safe(member.name)} · ${safe(member.role)}</option>`
-  ).join('');
+      <div class="inbox-message-meta">${safe(new Date(message.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${message.direction === 'outbound' ? ` · ${receipt || statusFallback}${message.error ? ` · ${safe(message.error)}` : ''}` : ''}</div>
+    </article>`;
+  }).join('');
   const templateLabels = {
+    patient_reminder: 'Send patient appointment reminder',
     time_proposal: 'Offer a staff-checked time',
     reschedule_confirmation: 'Confirm an agreed reschedule',
     cancellation_confirmation: 'Confirm a cancellation',
@@ -2462,17 +2488,24 @@ function whatsappInboxPage() {
   ).join('');
   const canSendTemplate = current && current.status === 'open' && !assignedToOther
     && whatsappInboxSendingEnabled && whatsappInboxPatientOptedIn;
+  const currentPatientName = current ? patientName(current) : '';
+  const avatarMarkup = currentPatientName
+    ? safe(currentPatientName.charAt(0).toLocaleUpperCase())
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.1 0-7 2-7 4.5V21h14v-2.5c0-2.5-2.9-4.5-7-4.5Z"/></svg>';
   const templatePanel = current
-    ? `<section class="inbox-template-panel" aria-labelledby="inbox-template-heading">
-        <h3 id="inbox-template-heading">Appointment update</h3>
-        <p>Use only a Meta-approved template after the schedule and any required patient agreement are confirmed. Staff must verify availability; the system never books or changes an appointment.</p>
+    ? `<aside class="inbox-template-panel" id="inbox-template-panel" aria-labelledby="inbox-template-heading">
+        <div class="inbox-template-panel-heading">
+          <h3 id="inbox-template-heading">Appointment templates</h3>
+          <button class="button button-small inbox-tools-close" type="button" data-inbox-tools-toggle aria-expanded="false" aria-controls="inbox-template-panel">Done</button>
+        </div>
+        <p>Templates require recorded patient opt-in and a synced appointment. Check each template’s requirements before sending.</p>
         ${!whatsappInboxPatientOptedIn ? '<p class="inbox-template-warning" role="status">No recorded WhatsApp opt-in for this patient. Template sends are blocked.</p>' : ''}
         ${whatsappInboxPatientOptedIn && !whatsappInboxSendingEnabled ? '<p class="inbox-template-warning" role="status">WhatsApp sending is disabled or not fully configured on the server.</p>' : ''}
-        ${!availableTemplates.length ? '<p class="inbox-template-warning" role="status">No appointment-update template is configured. Add its exact name to the private server config only after Meta approves it.</p>' : ''}
+        ${!availableTemplates.length ? '<p class="inbox-template-warning" role="status">No supported appointment template is configured. Add its exact name to the private server config only after Meta approves it.</p>' : ''}
         ${availableTemplates.length && !whatsappInboxAppointments.length ? '<p class="inbox-template-warning" role="status">No synced appointment is available for this patient. Sync and verify the schedule first.</p>' : ''}
         ${availableTemplates.length && whatsappInboxAppointments.length ? `<form id="whatsapp-inbox-template-form" class="inbox-template-form">
-          <label for="whatsapp-inbox-template">Update type</label>
-          <select id="whatsapp-inbox-template" name="template" required ${canSendTemplate ? '' : 'disabled'}><option value="" selected disabled>Choose an update type</option>${templateOptions}</select>
+          <label for="whatsapp-inbox-template">Template</label>
+          <select id="whatsapp-inbox-template" name="template" required ${canSendTemplate ? '' : 'disabled'}><option value="" selected disabled>Choose a template</option>${templateOptions}</select>
           <label for="whatsapp-inbox-appointment">Patient appointment</label>
           <select id="whatsapp-inbox-appointment" name="appointmentId" required ${canSendTemplate ? '' : 'disabled'}><option value="" selected disabled>Choose an appointment</option>${appointmentOptions}</select>
           <div data-template-fields="time_proposal" hidden>
@@ -2492,42 +2525,68 @@ function whatsappInboxPage() {
           <div data-template-fields="booking_confirmation" hidden>
             <label class="inbox-template-check"><input name="scheduleConfirmed" type="checkbox"> Staff have confirmed and synced this booking.</label>
           </div>
-          <button class="button button-primary" type="submit" ${canSendTemplate ? '' : 'disabled'}>Send appointment update</button>
+          <button class="button button-primary" type="submit" ${canSendTemplate ? '' : 'disabled'}>Send selected template</button>
         </form>` : ''}
-      </section>`
+      </aside>`
     : '';
   const thread = current
-    ? `<div class="inbox-thread-heading">
-        <div><h2>${safe(current.contactName || current.phone)}</h2><p>${safe(current.phone)} · ${current.humanHandling ? 'Human handling' : 'Automation available'}${current.intent ? ` · Request: ${safe(current.intent.replace(/_/g, ' '))}` : ''}</p></div>
-        ${current.status === 'open'
-          ? '<button class="button button-small" type="button" data-inbox-status="close">Close conversation</button>'
-          : '<button class="button button-small" type="button" data-inbox-status="reopen">Reopen</button>'}
-      </div>
-      ${canManageWhatsAppInbox() ? `<label class="inbox-assignment">Assigned responder
-        <select data-inbox-assignment="${safe(current.id)}">
-          <option value="">Unassigned</option>${assigneeOptions}
-        </select>
-      </label>` : `<p class="inbox-assigned-note">Assigned to ${safe(current.assignedStaffName || 'you')}</p>`}
-      <div class="inbox-window-note ${canReply ? 'is-open' : 'is-closed'}" role="status">${replyStatusMessage}</div>
+    ? `<header class="inbox-thread-heading">
+        <div class="inbox-thread-contact">
+          <button class="inbox-back-button" type="button" data-inbox-back aria-label="Back to conversations">‹</button>
+          <span class="inbox-contact-avatar" aria-hidden="true">${avatarMarkup}</span>
+          <div class="inbox-thread-contact-copy"><h2>${safe(displayContactName(current))}</h2><p>${safe(current.phone)} · ${current.humanHandling ? `Agent: ${safe(current.assignedStaffName || 'Unassigned')}` : 'Automated'}${current.intent ? ` · Request: ${safe(current.intent.replace(/_/g, ' '))}` : ''}</p></div>
+        </div>
+        <div class="inbox-thread-actions">
+          <button class="button button-small inbox-tools-toggle" type="button" data-inbox-tools-toggle aria-expanded="false" aria-controls="inbox-template-panel">Templates</button>
+          ${current.status === 'open'
+            ? '<button class="button button-small" type="button" data-inbox-status="close">Close</button>'
+            : '<button class="button button-small" type="button" data-inbox-status="reopen">Reopen</button>'}
+        </div>
+      </header>
       <div class="inbox-message-list" aria-label="Conversation messages">${messages || '<p class="inbox-empty">No messages yet.</p>'}</div>
-      <form class="inbox-reply-form" id="whatsapp-inbox-reply">
-        <label for="whatsapp-inbox-text">Reply as MEBA Dental Clinic</label>
-        <textarea id="whatsapp-inbox-text" name="text" rows="3" maxlength="4000" placeholder="Write a patient reply…" ${canReply ? '' : 'disabled'}></textarea>
-        <div><small>${assignedToOther ? `Reassign from ${safe(current.assignedStaffName)} before replying.` : 'Patients see the clinic number, not your personal number.'}</small><button class="button button-primary" type="submit" ${canReply ? '' : 'disabled'}>Send reply</button></div>
+      <form class="inbox-reply-form" id="whatsapp-inbox-reply" aria-label="Message composer">
+        <div class="inbox-compose-row">
+          <button class="inbox-emoji-toggle" type="button" data-inbox-emoji-toggle aria-label="Insert emoji" aria-expanded="false" aria-controls="inbox-emoji-picker" ${canReply ? '' : 'disabled'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>
+          </button>
+          <textarea id="whatsapp-inbox-text" name="text" aria-label="Message" rows="1" maxlength="4000" placeholder="Type a message…" ${canReply ? '' : 'disabled'}></textarea>
+          <button class="button button-primary inbox-send-button" type="submit" aria-label="Send message" title="Send message" ${canReply ? '' : 'disabled'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
+          </button>
+        </div>
+        <div class="inbox-emoji-picker" id="inbox-emoji-picker" data-inbox-emoji-picker role="dialog" aria-label="Emoji picker" hidden>
+          <div class="inbox-emoji-picker-toolbar">
+            <label class="inbox-emoji-search"><span class="sr-only">Search emojis</span><input type="search" data-inbox-emoji-search aria-label="Search emojis" placeholder="Search emojis" autocomplete="off"></label>
+            <button type="button" class="inbox-emoji-close" data-inbox-emoji-close aria-label="Close emoji picker">×</button>
+          </div>
+          <div class="inbox-emoji-categories" data-inbox-emoji-categories role="tablist" aria-label="Emoji categories"></div>
+          <h3 class="inbox-emoji-heading" data-inbox-emoji-heading></h3>
+          <div class="inbox-emoji-grid" data-inbox-emoji-grid role="group" aria-label="Emoji"></div>
+          <p class="inbox-emoji-status" data-inbox-emoji-status role="status" aria-live="polite">Emoji picker ready.</p>
+        </div>
       </form>`
     : `<div class="inbox-thread-empty">${whatsappInboxError ? safe(whatsappInboxError) : 'Choose a conversation to view messages.'}</div>`;
-  return `${pageHeading('MESSAGES', 'Shared WhatsApp inbox', 'Staff reply through the clinic’s WhatsApp number; patient messages stay with the clinic.', '<button class="button" type="button" data-inbox-refresh>Refresh</button>')}
+  return `${pageHeading('MESSAGES', 'Shared WhatsApp inbox', 'Reply to patient conversations through the clinic’s WhatsApp account.', '<button class="button" type="button" data-inbox-refresh>Refresh</button>')}
     <div class="inbox-filters" role="group" aria-label="Conversation filters">
       ${[['open', 'Open'], ['mine', 'Assigned to me'], ['all', 'All'], ['closed', 'Closed']].map(([value, label]) =>
         `<button type="button" class="inbox-filter ${whatsappInboxFilter === value ? 'active' : ''}" data-inbox-filter="${value}">${label}</button>`
       ).join('')}
     </div>
     ${whatsappInboxError ? `<p class="inbox-error" role="alert">${safe(whatsappInboxError)}</p>` : ''}
-    <div class="whatsapp-inbox-layout">
-      <aside class="inbox-conversation-list" aria-label="Conversations">${conversations}</aside>
+    <div class="whatsapp-inbox-layout ${current ? 'has-selection' : ''}">
+      <aside class="inbox-conversation-list" aria-label="Conversations">
+        <header class="inbox-list-header">
+          <div class="inbox-list-title"><h2>Chats</h2><span data-inbox-count>${matchingCount} ${matchingCount === 1 ? 'conversation' : 'conversations'}</span></div>
+          <label class="inbox-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+            <input type="search" data-inbox-search aria-label="Search conversations" placeholder="Search chats" value="${safe(whatsappInboxSearch)}">
+          </label>
+        </header>
+        <div class="inbox-conversation-items">${conversations}</div>
+      </aside>
       <section class="inbox-thread" aria-label="Selected conversation">${thread}${templatePanel}</section>
     </div>
-    <p class="inbox-privacy-note">Incoming WhatsApp messages and replies are stored on the clinic server. The inbox does not download media attachments. Sending requires server-side Meta setup and the 24-hour customer-service window.</p>`;
+    `;
 }
 
 function buildReportBuckets(period, endDate) {
@@ -5266,6 +5325,49 @@ function showToast(message) {
   toastTimer = window.setTimeout(() => { toast.hidden = true; }, 3500);
 }
 
+document.addEventListener('input', (event) => {
+  if (event.target.matches('[data-inbox-search]')) {
+    whatsappInboxSearch = event.target.value;
+    const term = whatsappInboxSearch.trim().toLocaleLowerCase();
+    const list = document.querySelector('.inbox-conversation-items');
+    if (!list) return;
+    const rows = [...list.querySelectorAll('[data-inbox-conversation]')];
+    let matching = 0;
+    rows.forEach((row) => {
+      const matches = String(row.dataset.search || '').includes(term);
+      row.hidden = !matches;
+      if (matches) matching += 1;
+    });
+    const empty = list.querySelector('[data-inbox-empty]');
+    if (empty) {
+      empty.hidden = matching > 0;
+      empty.textContent = rows.length ? 'No matching conversations.' : 'No conversations in this view.';
+    }
+    const count = document.querySelector('[data-inbox-count]');
+    if (count) count.textContent = `${matching} ${matching === 1 ? 'conversation' : 'conversations'}`;
+    return;
+  }
+  if (event.target.id !== 'whatsapp-inbox-text') return;
+  event.target.style.height = 'auto';
+  event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`;
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    const emojiPicker = document.querySelector('[data-inbox-emoji-picker]');
+    if (emojiPicker && !emojiPicker.hidden) {
+      emojiPicker.hidden = true;
+      const emojiToggle = document.querySelector('[data-inbox-emoji-toggle]');
+      emojiToggle?.setAttribute('aria-expanded', 'false');
+      emojiToggle?.focus();
+    }
+  }
+  if (event.target.id !== 'whatsapp-inbox-text' || event.key !== 'Enter'
+    || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (event.target.value.trim()) event.target.form.requestSubmit();
+});
+
 document.addEventListener('submit', (event) => {
   const form = event.target;
   if (form.id === 'profile-form') {
@@ -6105,6 +6207,11 @@ document.addEventListener('click', (event) => {
   const handledRescheduleRequest = event.target.closest('[data-complete-whatsapp-reschedule]');
   if (handledRescheduleRequest) {
     void markWhatsAppRescheduleRequestHandled(handledRescheduleRequest.dataset.completeWhatsappReschedule);
+    return;
+  }
+  const bookingConfirmationButton = event.target.closest('[data-send-booking-confirmation]');
+  if (bookingConfirmationButton) {
+    void sendAppointmentBookingConfirmation(bookingConfirmationButton);
     return;
   }
   const inventoryTab = event.target.closest('[data-inventory-view]');
@@ -7873,6 +7980,47 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('click', (event) => {
+  const emojiToggle = event.target.closest('[data-inbox-emoji-toggle]');
+  const emojiPicker = document.querySelector('[data-inbox-emoji-picker]');
+  if (emojiPicker && !event.target.closest('.inbox-emoji-picker') && !emojiToggle && !emojiPicker.hidden) {
+    emojiPicker.hidden = true;
+    document.querySelector('[data-inbox-emoji-toggle]')?.setAttribute('aria-expanded', 'false');
+  }
+  if (emojiToggle) {
+    const expanded = emojiToggle.getAttribute('aria-expanded') !== 'true';
+    if (emojiPicker) emojiPicker.hidden = !expanded;
+    emojiToggle.setAttribute('aria-expanded', String(expanded));
+    return;
+  }
+  const emojiButton = event.target.closest('[data-inbox-emoji]');
+  if (emojiButton) {
+    const emoji = emojiButton.dataset.inboxEmoji;
+    const textarea = document.getElementById('whatsapp-inbox-text');
+    if (textarea && emoji) {
+      textarea.setRangeText(emoji, textarea.selectionStart, textarea.selectionEnd, 'end');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      textarea.focus();
+    }
+    if (emojiPicker) emojiPicker.hidden = true;
+    document.querySelector('[data-inbox-emoji-toggle]')?.setAttribute('aria-expanded', 'false');
+    return;
+  }
+  const backToConversations = event.target.closest('[data-inbox-back]');
+  if (backToConversations) {
+    whatsappInboxSelectedId = 0;
+    render();
+    return;
+  }
+  const toolsToggle = event.target.closest('[data-inbox-tools-toggle]');
+  if (toolsToggle) {
+    const layout = document.querySelector('.whatsapp-inbox-layout');
+    if (!layout) return;
+    const expanded = layout.classList.toggle('tools-open');
+    layout.querySelectorAll('[data-inbox-tools-toggle]').forEach((button) => {
+      button.setAttribute('aria-expanded', String(expanded));
+    });
+    return;
+  }
   const selectedConversation = event.target.closest('[data-inbox-conversation]');
   if (selectedConversation) {
     whatsappInboxSelectedId = Number(selectedConversation.dataset.inboxConversation);
@@ -7920,13 +8068,6 @@ document.addEventListener('change', (event) => {
     if (verified) verified.checked = false;
     return;
   }
-  const assignment = event.target.closest('[data-inbox-assignment]');
-  if (!assignment) return;
-  void updateWhatsAppInbox({
-    action: 'assign',
-    conversationId: Number(assignment.dataset.inboxAssignment),
-    assignedStaffId: assignment.value ? Number(assignment.value) : null
-  });
 });
 
 document.addEventListener('submit', (event) => {
@@ -7949,7 +8090,9 @@ document.addEventListener('submit', (event) => {
       scheduleUpdated: checked('scheduleUpdated'),
       scheduleConfirmed: checked('scheduleConfirmed'),
       cancellationConfirmed: checked('cancellationConfirmed')
-    }, false, 'Appointment update sent.');
+    }, false, String(values.get('template') || '') === 'patient_reminder'
+      ? 'Appointment reminder sent.'
+      : 'Appointment update sent.');
     return;
   }
   if (event.target.id === 'whatsapp-inbox-reply') {
@@ -7983,6 +8126,47 @@ async function updateWhatsAppInbox(body, clearReply = false, successMessage = 'I
   } catch (error) {
     showToast(error.message || 'The inbox action could not be completed.');
     if (activePage === 'whatsapp-inbox') await loadWhatsAppInbox(whatsappInboxSelectedId, true);
+  }
+}
+
+async function sendAppointmentBookingConfirmation(button) {
+  const appointment = data.appointments.find((item) => String(item.id) === button.dataset.sendBookingConfirmation);
+  const patient = appointment ? patientById(appointment.patientId) : null;
+  if (!appointment || !patient || !canWriteAccounting() || !scheduleSyncReady
+    || appointment.status !== 'Confirmed' || !appointment.reminderConsentEventId || !patient.phone) {
+    showToast('This appointment is not ready for a booking confirmation. Refresh and verify the shared schedule and consent.');
+    return;
+  }
+  const scheduledAt = new Date(`${appointment.date}T${appointment.time}`);
+  if (!Number.isFinite(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now()) {
+    showToast('Booking confirmations are only available for future appointments.');
+    return;
+  }
+  const appointmentLabel = `${formatDate(appointment.date, { month: 'short', day: 'numeric', year: 'numeric' })} at ${appointment.time}`;
+  if (!window.confirm(`Send the approved WhatsApp booking confirmation to ${patient.name || 'this patient'} (${patient.phone}) for ${appointmentLabel}? This is a one-time attempt and cannot be retried.`)) {
+    return;
+  }
+
+  button.disabled = true;
+  try {
+    const response = await apiFetch('/api/whatsapp-inbox', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        action: 'send_booking_confirmation',
+        appointmentId: String(appointment.id),
+        scheduleConfirmed: true
+      })
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      throw new Error(payload.error || 'The booking confirmation could not be sent.');
+    }
+    showToast('WhatsApp accepted the booking confirmation. Check the inbox for delivery status.');
+  } catch (error) {
+    showToast(`${error.message || 'The request result is uncertain.'} Check the inbox before trying again.`);
+  } finally {
+    button.disabled = false;
   }
 }
 

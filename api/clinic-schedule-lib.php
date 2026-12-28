@@ -80,12 +80,18 @@ function clinic_schedule_normalize_state($state): array
             throw new InvalidArgumentException('Invalid schedule backup.');
         }
 
+        $consentEventId = clinic_schedule_text($appointment['reminderConsentEventId'] ?? '', 80);
+        if ($consentEventId !== '' && !preg_match('/^[A-Za-z0-9._:-]{8,80}$/', $consentEventId)) {
+            throw new InvalidArgumentException('Invalid schedule backup.');
+        }
+
         $normalized = [
             'id' => clinic_schedule_id($appointment['id'] ?? null),
             'patientId' => clinic_schedule_id($appointment['patientId'] ?? null),
             'date' => $date,
             'time' => $time,
             'status' => clinic_schedule_text($appointment['status'] ?? null, 32, true),
+            'reminderConsentEventId' => $consentEventId,
             'provider' => clinic_schedule_text($appointment['provider'] ?? '', 160),
             'duration' => $duration,
         ];

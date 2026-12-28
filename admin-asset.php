@@ -8,7 +8,7 @@ if (!current_staff_user()) {
 }
 
 $asset = clean_line($_GET['asset'] ?? '');
-$allowed = ['app.js', 'clinic.css', 'ios.css', 'responsive.css'];
+$allowed = ['app.js', 'clinic.css', 'ios.css', 'responsive.css', 'emoji-picker.js', 'emoji-picker.css', 'emoji-data.json', 'whatsapp-media.js', 'whatsapp-media.css'];
 if (!in_array($asset, $allowed, true)) {
     http_response_code(404);
     exit;
@@ -20,7 +20,7 @@ if (!is_file($path)) {
     exit;
 }
 
-$types = ['js' => 'text/javascript; charset=utf-8', 'css' => 'text/css; charset=utf-8'];
+$types = ['js' => 'text/javascript; charset=utf-8', 'css' => 'text/css; charset=utf-8', 'json' => 'application/json; charset=utf-8'];
 $extension = strtolower(pathinfo($asset, PATHINFO_EXTENSION));
 header('Content-Type: ' . ($types[$extension] ?? 'application/octet-stream'));
 header('Cache-Control: private, no-store');

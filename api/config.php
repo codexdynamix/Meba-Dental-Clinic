@@ -413,15 +413,24 @@ function ensure_mysql_schema(PDO $pdo): void
         "CREATE TABLE IF NOT EXISTS clinic_whatsapp_inbox_messages (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             conversation_id BIGINT UNSIGNED NOT NULL,
+            appointment_id VARCHAR(64) NULL,
+            template_key VARCHAR(64) NOT NULL DEFAULT '',
+            idempotency_key VARCHAR(100) NULL,
             whatsapp_message_id VARCHAR(160) NULL,
             direction VARCHAR(16) NOT NULL,
             message_type VARCHAR(32) NOT NULL DEFAULT 'text',
             body TEXT NOT NULL,
+            media_id VARCHAR(160) NULL,
+            media_mime_type VARCHAR(127) NOT NULL DEFAULT '',
+            media_filename VARCHAR(255) NOT NULL DEFAULT '',
+            media_sha256 CHAR(64) NOT NULL DEFAULT '',
             status VARCHAR(20) NOT NULL DEFAULT 'received',
             sender_staff_user_id BIGINT UNSIGNED NULL,
             last_error VARCHAR(255) NOT NULL DEFAULT '',
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uq_whatsapp_inbox_message_wamid (whatsapp_message_id),
+            UNIQUE KEY uq_whatsapp_inbox_idempotency (idempotency_key),
+            INDEX idx_whatsapp_inbox_appointment_template (appointment_id, template_key),
             INDEX idx_whatsapp_inbox_message_conversation (conversation_id, created_at, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
@@ -479,6 +488,13 @@ function ensure_mysql_schema(PDO $pdo): void
         ['clinic_whatsapp_conversations', 'human_handling', 'TINYINT(1) NOT NULL DEFAULT 1'],
         ['clinic_whatsapp_conversations', 'intent', "VARCHAR(32) NOT NULL DEFAULT ''"],
         ['clinic_whatsapp_conversations', 'bot_last_reply_at', 'DATETIME NULL'],
+        ['clinic_whatsapp_inbox_messages', 'appointment_id', 'VARCHAR(64) NULL'],
+        ['clinic_whatsapp_inbox_messages', 'template_key', "VARCHAR(64) NOT NULL DEFAULT ''"],
+        ['clinic_whatsapp_inbox_messages', 'idempotency_key', 'VARCHAR(100) NULL'],
+        ['clinic_whatsapp_inbox_messages', 'media_id', 'VARCHAR(160) NULL'],
+        ['clinic_whatsapp_inbox_messages', 'media_mime_type', "VARCHAR(127) NOT NULL DEFAULT ''"],
+        ['clinic_whatsapp_inbox_messages', 'media_filename', "VARCHAR(255) NOT NULL DEFAULT ''"],
+        ['clinic_whatsapp_inbox_messages', 'media_sha256', "CHAR(64) NOT NULL DEFAULT ''"],
         ['clinic_whatsapp_appointments', 'patient_name', "VARCHAR(160) NOT NULL DEFAULT ''"],
         ['clinic_whatsapp_appointments', 'provider_name', "VARCHAR(160) NOT NULL DEFAULT ''"],
         ['clinic_whatsapp_appointments', 'provider_staff_user_id', 'BIGINT UNSIGNED NULL'],
@@ -489,6 +505,24 @@ function ensure_mysql_schema(PDO $pdo): void
         if (!$pdo->query("SHOW COLUMNS FROM `{$table}` LIKE " . $pdo->quote($column))->fetch()) {
             $pdo->exec("ALTER TABLE `{$table}` ADD COLUMN `{$column}` {$definition}");
         }
+    }
+
+    if (!$pdo->query(
+        "SHOW INDEX FROM clinic_whatsapp_inbox_messages WHERE Key_name = 'uq_whatsapp_inbox_idempotency'"
+    )->fetch()) {
+        $pdo->exec(
+            'ALTER TABLE clinic_whatsapp_inbox_messages
+             ADD UNIQUE KEY uq_whatsapp_inbox_idempotency (idempotency_key)'
+        );
+    }
+
+    if (!$pdo->query(
+        "SHOW INDEX FROM clinic_whatsapp_inbox_messages WHERE Key_name = 'idx_whatsapp_inbox_appointment_template'"
+    )->fetch()) {
+        $pdo->exec(
+            'ALTER TABLE clinic_whatsapp_inbox_messages
+             ADD INDEX idx_whatsapp_inbox_appointment_template (appointment_id, template_key)'
+        );
     }
 
     $legacyReminderIndex = $pdo->query(

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/whatsapp-reminders-lib.php';
 require_once __DIR__ . '/whatsapp-inbox-lib.php';
+require_once __DIR__ . '/whatsapp-media-lib.php';
 
 $cfg = get_app_config();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -47,6 +48,7 @@ if (!is_array($payload) || ($payload['object'] ?? '') !== 'whatsapp_business_acc
 
 try {
     $pdo = get_pdo();
+    clinic_whatsapp_media_ensure_schema($pdo);
     foreach (($payload['entry'] ?? []) as $entry) {
         foreach (($entry['changes'] ?? []) as $change) {
             if (($change['field'] ?? '') !== 'messages') {
@@ -72,6 +74,7 @@ try {
                 $messageIdValue = $message['id'] ?? '';
                 $eventId = clean_line(is_string($messageIdValue) ? $messageIdValue : '');
                 clinic_whatsapp_inbox_store_inbound($pdo, $value, $message, $from, $phone, $eventId);
+                clinic_whatsapp_media_record_inbound($pdo, $message, $from, $eventId);
             }
 
             foreach (($value['statuses'] ?? []) as $status) {
