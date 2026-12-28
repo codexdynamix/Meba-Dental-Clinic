@@ -1843,11 +1843,6 @@ button.tooth {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .whatsapp-inbox-layout.tools-open .inbox-template-panel {
-    width: 100%;
-    border-left: 0;
-  }
-
   .inbox-message-list {
     min-height: 0;
     max-height: none;

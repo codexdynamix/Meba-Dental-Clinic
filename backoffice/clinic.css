@@ -1387,7 +1387,7 @@ td.col-wrap, th.col-wrap { white-space: normal; max-width: 280px; }
 .inbox-conversation-head strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-conversation-head time, .inbox-conversation-meta { color: var(--muted); font-size: 11px; }
 .inbox-conversation-preview { overflow: hidden; color: #424e6b; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.inbox-thread { position: relative; display: grid; min-width: 0; min-height: 0; grid-template-columns: minmax(0, 1fr) 310px; grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; background: #fff; }
+.inbox-thread { position: relative; display: grid; min-width: 0; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; background: #fff; }
 .inbox-thread-heading { display: flex; min-width: 0; grid-column: 1; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fff; }
 .inbox-thread-contact { display: flex; min-width: 0; align-items: center; gap: 10px; }
 .inbox-contact-avatar { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 50%; background: var(--lavender-pale); color: var(--navy); font-size: 15px; font-weight: 700; }
@@ -1434,7 +1434,9 @@ td.col-wrap, th.col-wrap { white-space: normal; max-width: 280px; }
 .inbox-send-button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
 .inbox-reply-form small { color: var(--muted); font-size: 10px; line-height: 1.5; }
 .inbox-reply-form small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.inbox-template-panel { display: grid; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1 / 5; align-content: start; gap: 10px; overflow: auto; margin: 0; padding: 15px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: #fff; overscroll-behavior: contain; }
+.inbox-template-dialog { width: min(560px, calc(100vw - 32px)); max-width: 100%; max-height: min(80dvh, 760px); margin: auto; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 18px 56px rgba(23, 36, 69, .24); }
+.inbox-template-dialog::backdrop { background: rgba(18, 27, 47, .48); }
+.inbox-template-panel { display: grid; min-width: 0; align-content: start; gap: 12px; margin: 0; padding: 20px; background: #fff; }
 .inbox-template-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .inbox-template-panel h3 { margin: 0; color: var(--navy); font-size: 13px; }
 .inbox-template-panel > p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
@@ -1448,17 +1450,14 @@ td.col-wrap, th.col-wrap { white-space: normal; max-width: 280px; }
 .inbox-template-form .inbox-template-check input { flex: 0 0 auto; margin: 2px 0 0; }
 .inbox-template-form select:focus, .inbox-template-form input:focus { outline: 2px solid rgba(91,75,219,.28); outline-offset: 1px; }
 .inbox-template-form .button { width: 100%; margin-top: 4px; }
-.inbox-tools-toggle, .inbox-tools-close { display: none; }
+.inbox-tools-toggle { display: inline-flex; align-items: center; }
+.inbox-tools-close { display: inline-flex; align-items: center; }
 .inbox-thread-empty, .inbox-empty { margin: auto; padding: 20px; color: var(--muted); text-align: center; font-size: 12px; }
 .inbox-thread-empty { grid-column: 1 / -1; }
 .inbox-error { color: #a84740; font-size: 12px; }
 
 @media (max-width: 1199px) {
   .inbox-thread { grid-template-columns: minmax(0, 1fr); }
-  .inbox-template-panel { display: none; }
-  .inbox-tools-toggle { display: inline-flex; align-items: center; }
-  .whatsapp-inbox-layout.tools-open .inbox-template-panel { position: absolute; z-index: 5; inset: 0 0 0 auto; display: grid; width: min(390px, 100%); border-left: 1px solid var(--line); box-shadow: -12px 0 36px rgba(23, 36, 69, .16); }
-  .whatsapp-inbox-layout.tools-open .inbox-tools-close { display: inline-flex; align-items: center; }
 }
 
 

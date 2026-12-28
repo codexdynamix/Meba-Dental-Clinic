@@ -2493,10 +2493,11 @@ function whatsappInboxPage() {
     ? safe(currentPatientName.charAt(0).toLocaleUpperCase())
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.1 0-7 2-7 4.5V21h14v-2.5c0-2.5-2.9-4.5-7-4.5Z"/></svg>';
   const templatePanel = current
-    ? `<aside class="inbox-template-panel" id="inbox-template-panel" aria-labelledby="inbox-template-heading">
+    ? `<dialog class="inbox-template-dialog" id="inbox-template-dialog" aria-labelledby="inbox-template-heading">
+      <div class="inbox-template-panel">
         <div class="inbox-template-panel-heading">
           <h3 id="inbox-template-heading">Appointment templates</h3>
-          <button class="button button-small inbox-tools-close" type="button" data-inbox-tools-toggle aria-expanded="false" aria-controls="inbox-template-panel">Done</button>
+          <button class="button button-small inbox-tools-close" type="button" data-inbox-tools-close>Done</button>
         </div>
         <p>Templates require recorded patient opt-in and a synced appointment. Check each template’s requirements before sending.</p>
         ${!whatsappInboxPatientOptedIn ? '<p class="inbox-template-warning" role="status">No recorded WhatsApp opt-in for this patient. Template sends are blocked.</p>' : ''}
@@ -2527,7 +2528,8 @@ function whatsappInboxPage() {
           </div>
           <button class="button button-primary" type="submit" ${canSendTemplate ? '' : 'disabled'}>Send selected template</button>
         </form>` : ''}
-      </aside>`
+      </div>
+    </dialog>`
     : '';
   const thread = current
     ? `<header class="inbox-thread-heading">
@@ -2537,7 +2539,7 @@ function whatsappInboxPage() {
           <div class="inbox-thread-contact-copy"><h2>${safe(displayContactName(current))}</h2><p>${safe(current.phone)} · ${current.humanHandling ? `Agent: ${safe(current.assignedStaffName || 'Unassigned')}` : 'Automated'}${current.intent ? ` · Request: ${safe(current.intent.replace(/_/g, ' '))}` : ''}</p></div>
         </div>
         <div class="inbox-thread-actions">
-          <button class="button button-small inbox-tools-toggle" type="button" data-inbox-tools-toggle aria-expanded="false" aria-controls="inbox-template-panel">Templates</button>
+          <button class="button button-small inbox-tools-toggle" type="button" data-inbox-tools-toggle aria-haspopup="dialog" aria-controls="inbox-template-dialog">Templates</button>
           ${current.status === 'open'
             ? '<button class="button button-small" type="button" data-inbox-status="close">Close</button>'
             : '<button class="button button-small" type="button" data-inbox-status="reopen">Reopen</button>'}
@@ -2584,8 +2586,9 @@ function whatsappInboxPage() {
         </header>
         <div class="inbox-conversation-items">${conversations}</div>
       </aside>
-      <section class="inbox-thread" aria-label="Selected conversation">${thread}${templatePanel}</section>
+      <section class="inbox-thread" aria-label="Selected conversation">${thread}</section>
     </div>
+    ${templatePanel}
     `;
 }
 
@@ -8013,12 +8016,16 @@ document.addEventListener('click', (event) => {
   }
   const toolsToggle = event.target.closest('[data-inbox-tools-toggle]');
   if (toolsToggle) {
-    const layout = document.querySelector('.whatsapp-inbox-layout');
-    if (!layout) return;
-    const expanded = layout.classList.toggle('tools-open');
-    layout.querySelectorAll('[data-inbox-tools-toggle]').forEach((button) => {
-      button.setAttribute('aria-expanded', String(expanded));
-    });
+    document.getElementById('inbox-template-dialog')?.showModal();
+    return;
+  }
+  const toolsClose = event.target.closest('[data-inbox-tools-close]');
+  if (toolsClose) {
+    toolsClose.closest('dialog')?.close();
+    return;
+  }
+  if (event.target instanceof HTMLDialogElement && event.target.id === 'inbox-template-dialog') {
+    event.target.close();
     return;
   }
   const selectedConversation = event.target.closest('[data-inbox-conversation]');
