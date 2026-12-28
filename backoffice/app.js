@@ -338,6 +338,7 @@ let whatsappInboxError = '';
 let whatsappInboxFilter = 'open';
 let whatsappInboxSearch = '';
 let whatsappInboxSelectedMessageIds = [];
+let whatsappInboxSelectionMode = false;
 let whatsappInboxReplyDraft = '';
 let whatsappInboxForwardDraft = null;
 let whatsappInboxDialogRefreshPending = false;
@@ -2510,9 +2511,9 @@ function whatsappInboxPage() {
       ? ` · ${safe(message.status)}`
       : '';
     return `<article class="inbox-message ${message.direction === 'outbound' ? 'outbound' : 'inbound'}">
-      <label class="inbox-message-select" title="Select message">
+      ${whatsappInboxSelectionMode ? `<label class="inbox-message-select" title="Select message">
         <input type="checkbox" data-inbox-message-select="${safe(message.id)}" aria-label="Select message from ${safe(new Date(message.createdAt).toLocaleString())}" ${whatsappInboxSelectedMessageIds.includes(Number(message.id)) ? 'checked' : ''}>
-      </label>
+      </label>` : ''}
       <div class="inbox-message-body">${safe(message.body)}</div>
       <div class="inbox-message-meta">${safe(new Date(message.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${message.direction === 'outbound' ? ` · ${receipt || statusFallback}${message.error ? ` · ${safe(message.error)}` : ''}` : ''}</div>
     </article>`;
@@ -2582,6 +2583,7 @@ function whatsappInboxPage() {
           <div class="inbox-thread-contact-copy"><h2>${safe(displayContactName(current))}</h2><p>${safe(current.phone)} · ${current.humanHandling ? `Agent: ${safe(current.assignedStaffName || 'Unassigned')}` : 'Automated'}${current.intent ? ` · Request: ${safe(current.intent.replace(/_/g, ' '))}` : ''}</p></div>
         </div>
         <div class="inbox-thread-actions">
+          <button class="button button-small" type="button" data-inbox-selection-toggle aria-pressed="${whatsappInboxSelectionMode}" aria-label="${whatsappInboxSelectionMode ? 'Finish selecting messages' : 'Select messages'}">${whatsappInboxSelectionMode ? 'Done' : 'Select'}</button>
           <button class="button button-small inbox-tools-toggle" type="button" data-inbox-tools-toggle aria-haspopup="dialog" aria-controls="inbox-template-dialog">Templates</button>
           ${current.status === 'open'
             ? '<button class="button button-small" type="button" data-inbox-status="close">Close</button>'
@@ -8080,7 +8082,15 @@ document.addEventListener('click', (event) => {
   if (backToConversations) {
     whatsappInboxSelectedId = 0;
     whatsappInboxSelectedMessageIds = [];
+    whatsappInboxSelectionMode = false;
     whatsappInboxReplyDraft = '';
+    render();
+    return;
+  }
+  const selectionToggle = event.target.closest('[data-inbox-selection-toggle]');
+  if (selectionToggle) {
+    whatsappInboxSelectionMode = !whatsappInboxSelectionMode;
+    if (!whatsappInboxSelectionMode) whatsappInboxSelectedMessageIds = [];
     render();
     return;
   }
@@ -8125,6 +8135,7 @@ document.addEventListener('click', (event) => {
   if (selectedConversation) {
     whatsappInboxSelectedId = Number(selectedConversation.dataset.inboxConversation);
     whatsappInboxSelectedMessageIds = [];
+    whatsappInboxSelectionMode = false;
     whatsappInboxReplyDraft = '';
     void loadWhatsAppInbox(whatsappInboxSelectedId);
     return;
@@ -8207,6 +8218,7 @@ document.addEventListener('submit', (event) => {
     }
     whatsappInboxForwardDraft = { conversationId: destinationId, text };
     whatsappInboxSelectedMessageIds = [];
+    whatsappInboxSelectionMode = false;
     form.closest('dialog')?.close();
     void loadWhatsAppInbox(destinationId);
     return;
@@ -8263,7 +8275,10 @@ async function updateWhatsAppInbox(body, clearReply = false, successMessage = 'I
       if (textarea) textarea.value = '';
       whatsappInboxReplyDraft = '';
     }
-    if (body.action === 'delete_for_me') whatsappInboxSelectedMessageIds = [];
+    if (body.action === 'delete_for_me') {
+      whatsappInboxSelectedMessageIds = [];
+      whatsappInboxSelectionMode = false;
+    }
     await loadWhatsAppInbox(whatsappInboxSelectedId, true);
     if (!clearReply) showToast(successMessage);
   } catch (error) {
